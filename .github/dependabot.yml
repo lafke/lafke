@@ -4,11 +4,16 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # One pull request per week instead of one per module, so CI runs once.
+    groups:
+      go-modules:
+        patterns:
+          - "*"
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
     groups:
-      codeql-action:
+      github-actions:
         patterns:
-          - github/codeql-action/*
+          - "*"
