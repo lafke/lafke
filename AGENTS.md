@@ -71,9 +71,10 @@ committing as if it passed.
 - Match the surrounding code: naming, comment density, idiom.
 - Keep changes small and focused. No drive-by refactors.
 - Code, comments, commit messages, and everything published to GitHub are in English.
-- Every commit message follows Conventional Commits, is all lowercase, and is 35 to 55
-  characters long, counting the whole subject line (e.g. `fix(cli): handle an empty lockfile gracefully`).
-  Check the length before committing.
+- Every commit message follows Conventional Commits, is all lowercase, and is 30 to 55
+  characters long, counting the whole subject line (e.g. `fix(cli): handle an empty lockfile gracefully`). A commit has a
+  subject line only: no body. Check the length before committing: `printf '%s' "<subject>" | wc -c`
+  must print 30 to 55.
 - A change to a request or response of the engine protocol that an engine or CLI of the
   other version cannot handle bumps `ProtocolVersion` here and `protocolVersion` in the
   engine together. A backward compatible addition, such as a new optional field, does not.
