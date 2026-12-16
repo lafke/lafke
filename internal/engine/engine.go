@@ -46,6 +46,7 @@ type Symbol struct {
 }
 
 type request struct {
+	Limits
 	Root         string   `json:"root,omitempty"`
 	AssumeParams bool     `json:"assume_params,omitempty"`
 	Entries      []string `json:"entries,omitempty"`
@@ -146,7 +147,11 @@ func call(command string, req request, progress func(string), out any) error {
 	}
 	if err := cmd.Wait(); err != nil {
 		if len(diagnostics) > 0 {
-			return errors.New(strings.TrimPrefix(strings.Join(diagnostics, "\n"), "lafke-engine: "))
+			message := strings.TrimPrefix(strings.Join(diagnostics, "\n"), "lafke-engine: ")
+			if command == "analyze-report" && message == errUnsupportedReport.Error() && stdout.Len() == 0 {
+				return errUnsupportedReport
+			}
+			return errors.New(message)
 		}
 		return fmt.Errorf("engine failed: %w", err)
 	}
