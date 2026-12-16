@@ -12,7 +12,6 @@ import (
 	"github.com/lafke/lafke/internal/coverage"
 	"github.com/lafke/lafke/internal/dast"
 	"github.com/lafke/lafke/internal/ecosystem"
-	"github.com/lafke/lafke/internal/engine"
 	"github.com/lafke/lafke/internal/exceptions"
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/history"
@@ -28,6 +27,7 @@ import (
 func newSecurityCommand(opts *options) *cobra.Command {
 	var failOn string
 	var assumeParams bool
+	var source sourceOptions
 	var imports []string
 	var targets []string
 	var dastTimeout time.Duration
@@ -96,7 +96,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			if err != nil {
 				return opErr(err)
 			}
-			found, err := engine.AnalyzeWith(path, engine.Options{AssumeParams: assumeParams, Progress: func(stage string) { progress.Report(cmd.Context(), stage) }})
+			analysis, err := source.analyze(cmd, path, assumeParams)
 			if err != nil {
 				return opErr(err)
 			}
@@ -107,7 +107,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			if err != nil {
 				return opErr(err)
 			}
-			found = append(found, external...)
+			found := append(analysis.Findings, external...)
 			var scanErr error
 			if len(ecosystem.Detect(path)) == 0 {
 				found = append(found, finding.Finding{
@@ -187,12 +187,20 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 				if orgFile != "" {
 					digest = runrecord.Digest([]string{digest, runrecord.Digest(orgPolicy)})
 				}
-				if e := writeRunRecord(cmd, opts, path, recordPath, scopeID, report, scanErr == nil, digest); e != nil {
+				if e := writeRunRecord(cmd, opts, path, recordPath, scopeID, report, scanErr == nil && !analysis.Incomplete(), digest); e != nil {
 					return opErr(e)
 				}
 			}
 			if coverageOutput != "" {
-				raw, err := json.MarshalIndent(coverage.Build(report, targets, inventories, awsRegion), "", "  ")
+				summary := coverage.Build(report, targets, inventories, awsRegion)
+				if analysis.Incomplete() {
+					for i, scope := range summary.Scopes {
+						if scope.Kind == "source" {
+							summary.Scopes[i].State = "incomplete"
+						}
+					}
+				}
+				raw, err := json.MarshalIndent(summary, "", "  ")
 				if err != nil {
 					return opErr(err)
 				}
@@ -200,7 +208,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 					return opErr(err)
 				}
 			}
-			if err := finding.Write(cmd.OutOrStdout(), report, opts.format); err != nil {
+			if err := source.write(cmd, opts, report, analysis); err != nil {
 				return opErr(err)
 			}
 			if scanErr != nil {
@@ -217,6 +225,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			return nil
 		},
 	}
+	source.bind(cmd)
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
 	cmd.Flags().StringArrayVar(&imports, "import", nil, "include a SARIF 2.1.0 report from another scanner (repeatable; - reads stdin)")
 	cmd.Flags().BoolVar(&assumeParams, "assume-params", false, "treat string parameters of otherwise uncalled Go functions as untrusted")

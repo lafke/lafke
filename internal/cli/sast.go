@@ -4,16 +4,15 @@ import (
 	"path/filepath"
 	"time"
 
-	"github.com/lafke/lafke/internal/engine"
 	"github.com/lafke/lafke/internal/exceptions"
 	"github.com/lafke/lafke/internal/finding"
-	"github.com/lafke/lafke/internal/progress"
 	"github.com/spf13/cobra"
 )
 
 func newSASTCommand(opts *options) *cobra.Command {
 	var failOn string
 	var assumeParams bool
+	var source sourceOptions
 	var imports []string
 	cmd := &cobra.Command{
 		Use:   "sast [path]",
@@ -41,7 +40,7 @@ into the API it calls; the package's own findings are not reported.`,
 				return opErr(err)
 			}
 			path := projectPath(args)
-			found, err := engine.AnalyzeWith(path, engine.Options{AssumeParams: assumeParams, Progress: func(stage string) { progress.Report(cmd.Context(), stage) }})
+			analysis, err := source.analyze(cmd, path, assumeParams)
 			if err != nil {
 				return opErr(err)
 			}
@@ -49,13 +48,13 @@ into the API it calls; the package's own findings are not reported.`,
 			if err != nil {
 				return opErr(err)
 			}
-			found = append(found, external...)
+			found := append(analysis.Findings, external...)
 			accepted, err := exceptions.Load(exceptions.Path(path, opts.exceptions))
 			if err != nil {
 				return opErr(err)
 			}
 			report := exceptions.Apply(finding.New("sast", found), accepted, time.Now().UTC())
-			if err := finding.Write(cmd.OutOrStdout(), report, opts.format); err != nil {
+			if err := source.write(cmd, opts, report, analysis); err != nil {
 				return opErr(err)
 			}
 			if err := incompleteErr(report); err != nil {
@@ -70,6 +69,7 @@ into the API it calls; the package's own findings are not reported.`,
 			return nil
 		},
 	}
+	source.bind(cmd)
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when a finding is at or above this severity: critical, high, medium, low, or info")
 	cmd.Flags().StringArrayVar(&imports, "import", nil, "also include the findings of a SARIF 2.1.0 report from another scanner (repeatable; - reads stdin); they are ranked, accepted and failed on like the sast findings, with IDs of the form sarif:<tool>/<rule>")
 	cmd.Flags().BoolVar(&assumeParams, "assume-params", false, "treat string parameters of Go functions that nothing calls directly as untrusted (handlers reached through a registry); finds more, with more false positives")

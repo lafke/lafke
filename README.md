@@ -66,6 +66,27 @@ Run `lafke --help` for all commands, and `--offline` to skip remote lookups.
 Exit code 0 means success, 1 a trust violation or finding, 2 an operational error.
 [`examples/`](examples/) walks the lock, update and verify loop for each package manager.
 
+### Source analysis details
+
+Use `lafke sast . --analysis-output ../analysis.json` or the same flag with
+`security`. The separate JSON file preserves engine findings and evidence in
+their original order, before imports, exceptions and policy changes. It can
+contain sensitive paths and findings. Keep it outside the scanned tree.
+
+Check `status` first. A `finished` run can still exclude files. A `partial` run
+has gaps, such as unresolved calls or imports. Inspect `coverage.files` and
+the unresolved references in `coverage`, work counters in `progress`, stage
+times in microseconds in `stage_us`, `parser_bytes` and optional `process_memory`
+in KiB. Gaps alone do not change severity or exception rules. Unsuppressed
+`sast:analysis-incomplete` findings still cause exit 2.
+
+Set `--analysis-timeout-ms` or `--max-project-work` for cooperative limits.
+Omitting a limit leaves it unlimited. Zero allows no work of that kind.
+A `stopped` run writes available findings and exits 2 even with `--no-fail`.
+See `progress.stop` for the stage and reason. Older engines provide only
+`status: legacy` and findings. They cannot enforce limits, so requesting
+one with an older engine returns an error.
+
 ### In CI
 
 ```yaml
