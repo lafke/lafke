@@ -32,7 +32,7 @@ func writeRunRecord(cmd *cobra.Command, opts *options, path, output, scope strin
 	config := map[string]string{"policy_digest": policyDigest}
 	cmd.Flags().VisitAll(func(f *pflag.Flag) {
 		switch f.Name {
-		case "record", "analysis-output", "coverage-output", "output", "format", "no-fail":
+		case "record", "analysis-output", "sarif-output", "coverage-output", "output", "format", "no-fail":
 			return
 		}
 		if (f.Name == "analysis-timeout-ms" || f.Name == "max-project-work") && !f.Changed {

@@ -81,6 +81,17 @@ while IFS= read -r file; do
   sast_flags+=(--import "$file")
 done <<<"$import_sarif"
 
+# A pinned older CLI may need the separate SARIF command below.
+source_sarif=""
+if [ -n "$sarif_file" ] && { [ "$command" = sast ] || [ "$command" = security ]; }; then
+  if help=$(lafke "$command" --help) && [[ "$help" == *--sarif-output* ]]; then
+    # Only publish a file from this invocation, even if the scan exits nonzero.
+    source_sarif=$(mktemp -d)
+    trap 'rm -rf "$source_sarif"' EXIT
+    sast_flags+=(--sarif-output "$source_sarif/report.sarif")
+  fi
+fi
+
 : >"$report"
 failed=false
 
@@ -147,7 +158,14 @@ esac
 
 # Optional artifacts. They are written from the directory the job started in, so paths in
 # the SARIF report are relative to the repository root, which code scanning needs.
-if [ -n "$sarif_file" ]; then
+if [ -n "$source_sarif" ]; then
+  if [ -s "$source_sarif/report.sarif" ] && (cd "$origin" && mv "$source_sarif/report.sarif" "$sarif_file"); then
+    echo "sarif-file=$sarif_file" >>"$GITHUB_OUTPUT"
+  else
+    echo "lafke $command did not produce a SARIF report" >>"$report"
+    failed=true
+  fi
+elif [ -n "$sarif_file" ]; then
   # The code scanning report matches the command: source findings for sast, the unified
   # report for security, dependency findings for everything else.
   sarif_cmd=audit

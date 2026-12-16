@@ -54,7 +54,8 @@ echo '` + raw + `'
 				}
 				t.Setenv(engine.EnvPath, fake)
 				out := filepath.Join(dir, "details.json")
-				args := []string{command, project, "--offline", "--format", tc.format, "--analysis-output", out, "--no-progress"}
+				sarif := filepath.Join(dir, "results.sarif")
+				args := []string{command, project, "--sarif-output", sarif, "--offline", "--format", tc.format, "--analysis-output", out, "--no-progress"}
 				if tc.noFail {
 					args = append(args, "--no-fail")
 				}
@@ -85,6 +86,13 @@ echo '` + raw + `'
 				}
 				if tc.format == "sarif" && !json.Valid(buf.Bytes()) {
 					t.Fatal(buf.String())
+				}
+				artifact, err := os.ReadFile(sarif)
+				if err != nil || !json.Valid(artifact) || !bytes.Contains(artifact, []byte("sast:test")) || (command == "security" && !bytes.Contains(artifact, []byte("security:dependencies-unchecked"))) {
+					t.Fatalf("SARIF %s %v", artifact, err)
+				}
+				if tc.format == "sarif" && !bytes.Equal(artifact, buf.Bytes()) {
+					t.Fatal("SARIF outputs differ")
 				}
 				details, err := os.ReadFile(out)
 				if err != nil || strings.TrimSpace(string(details)) != raw {

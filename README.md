@@ -87,6 +87,11 @@ See `progress.stop` for the stage and reason. Older engines provide only
 `status: legacy` and findings. They cannot enforce limits, so requesting
 one with an older engine returns an error.
 
+Use `--sarif-output results.sarif` with `sast` or `security` to save the final
+report alongside the usual output. The GitHub Action uses this flag when
+available to generate both reports in one scan. It publishes available SARIF
+even when the scan fails, preserving the original failure.
+
 ### In CI
 
 ```yaml

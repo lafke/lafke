@@ -13,6 +13,10 @@ PATH="$bin:$PATH"
 cat >"$bin/lafke" <<'EOF'
 #!/usr/bin/env bash
 set -euo pipefail
+if [ "${2:-}" = --help ]; then
+  if [ "${OLD_CLI:-0}" = 0 ]; then echo "--sarif-output"; fi
+  exit 0
+fi
 echo "args:$*" >>"${CALL_LOG:?}"
 case "${1:-}" in
   scan)
@@ -54,7 +58,8 @@ case "${1:-}" in
   sast)
     prev=""
     for arg in "$@"; do
-      if [ "$prev" = "--output" ]; then
+      if [ "$prev" = "--output" ] || [ "$prev" = "--sarif-output" ]; then
+        if [ "${NO_ARTIFACT:-0}" = 1 ]; then exit 2; fi
         echo '{"version":"2.1.0"}' >"$arg"
       fi
       prev="$arg"
@@ -68,7 +73,8 @@ case "${1:-}" in
   security)
     prev=""
     for arg in "$@"; do
-      if [ "$prev" = "--output" ]; then
+      if [ "$prev" = "--output" ] || [ "$prev" = "--sarif-output" ]; then
+        if [ "${NO_ARTIFACT:-0}" = 1 ]; then exit 2; fi
         echo '{"version":"2.1.0"}' >"$arg"
       fi
       prev="$arg"
@@ -232,7 +238,7 @@ assert_contains "$tmp/sarif_dir/calls" "args:audit project --format sarif --outp
 run_case sast_import env COMMAND=sast IMPORT_SARIF=$'reports/a.sarif\n  /abs/b.sarif  \n\n' \
   bash "$root/action/run.sh"
 assert_contains "$tmp/sast_import/calls" "args:sast --import $PWD/reports/a.sarif --import /abs/b.sarif"
-run_case sast_import_sarif env COMMAND=sast IMPORT_SARIF=reports/a.sarif SARIF_FILE="$tmp/sast_import_sarif/out.sarif" \
+run_case sast_import_sarif env OLD_CLI=1 COMMAND=sast IMPORT_SARIF=reports/a.sarif SARIF_FILE="$tmp/sast_import_sarif/out.sarif" \
   bash "$root/action/run.sh"
 assert_contains "$tmp/sast_import_sarif/calls" "--format sarif --output $tmp/sast_import_sarif/out.sarif --no-fail --import $PWD/reports/a.sarif"
 run_case sast_import_empty env COMMAND=sast IMPORT_SARIF= \
@@ -253,7 +259,7 @@ run_case sast_fail env COMMAND=sast FAIL_SAST=1 \
 assert_contains "$tmp/sast_fail/github_output" "failed=true"
 run_case sast_sarif env COMMAND=sast MIN_RELEASE_AGE=7d SARIF_FILE="$tmp/sast_sarif/out.sarif" \
   bash "$root/action/run.sh"
-assert_contains "$tmp/sast_sarif/calls" "args:sast . --format sarif --output $tmp/sast_sarif/out.sarif --no-fail"
+assert_contains "$tmp/sast_sarif/calls" "args:sast --sarif-output"
 assert_not_contains "$tmp/sast_sarif/calls" "args:audit"
 assert_contains "$tmp/sast_sarif/github_output" "sarif-file=$tmp/sast_sarif/out.sarif"
 # security is its own command: the unified report, with import and the shared flags, and
@@ -268,9 +274,23 @@ run_case security_fail env COMMAND=security FAIL_SECURITY=1 \
 assert_contains "$tmp/security_fail/github_output" "failed=true"
 run_case security_sarif env COMMAND=security SARIF_FILE="$tmp/security_sarif/out.sarif" \
   bash "$root/action/run.sh"
-assert_contains "$tmp/security_sarif/calls" "args:security . --format sarif --output $tmp/security_sarif/out.sarif --no-fail"
+assert_contains "$tmp/security_sarif/calls" "args:security --sarif-output"
 assert_not_contains "$tmp/security_sarif/calls" "args:audit"
 assert_contains "$tmp/security_sarif/github_output" "sarif-file=$tmp/security_sarif/out.sarif"
+for cmd in sast security; do
+  test "$(wc -l < "$tmp/${cmd}_sarif/calls")" -eq 1
+  test -s "$tmp/${cmd}_sarif/out.sarif"
+done
+run_case partial env COMMAND=security FAIL_SECURITY=1 REPORT_FORMAT=markdown IMPORT_SARIF=other.sarif \
+  SARIF_FILE="$tmp/partial/out.sarif" bash "$root/action/run.sh"
+assert_contains "$tmp/partial/calls" "--import $PWD/other.sarif --sarif-output"
+assert_contains "$tmp/partial/calls" "--format markdown"
+test "$(wc -l < "$tmp/partial/calls")" -eq 1
+assert_contains "$tmp/partial/github_output" "failed=true"
+assert_contains "$tmp/partial/github_output" "sarif-file=$tmp/partial/out.sarif"
+run_case stale env COMMAND=sast NO_ARTIFACT=1 SARIF_FILE="$tmp/partial/out.sarif" bash "$root/action/run.sh"
+assert_contains "$tmp/stale/github_output" "failed=true"
+assert_not_contains "$tmp/stale/github_output" "sarif-file="
 run_case all_without_security env COMMAND=all \
   bash "$root/action/run.sh"
 assert_not_contains "$tmp/all_without_security/calls" "args:security"
