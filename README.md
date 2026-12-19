@@ -87,6 +87,28 @@ Use `lafke sast . --analysis-output ../analysis.json` or the same flag with
 their original order, before imports, exceptions and policy changes. It can
 contain sensitive paths and findings. Keep it outside the scanned tree.
 
+The CLI adds `outcome` to the separate analysis file. Read it alongside
+the original `status` and findings. Older CLI reports can omit it.
+
+| Outcome | Source analysis |
+| --- | --- |
+| `complete` | Finished without a reported gap or incomplete marker |
+| `partial` | Reported gaps without a stop or incomplete marker |
+| `incomplete` | Budget or other stop, or a `sast:analysis-incomplete` or `sast:secrets-unchecked` finding |
+| `timeout`, `cancelled` | Cooperative deadline or cancellation, even with a stop marker |
+| `failed` | Source invocation or response validation failed. Only `status` and `outcome` are written, both `failed` |
+| `unknown` | Legacy results without evidence of incompleteness |
+
+A process killed externally may leave no report. Use a fresh output path
+and check process exit separately. Errors outside source analysis can
+still fail the command. Count marker findings separately from file states.
+`progress.source_files_processed` counts visits including skips, and
+`discovered_files` can itself be partial after a stop. Their ratio is
+undefined for zero discoveries. It does not measure semantic coverage.
+Function lowering gaps, SSA projection and unknown memory effects require
+separate research instrumentation. The public report makes no estimate
+for missing measurements and does not expose the Research API.
+
 Check `status` first. A `finished` run can still exclude files. A `partial` run
 has gaps, such as unresolved calls or imports. Inspect `coverage.files` and
 the unresolved references in `coverage`, work counters in `progress`, stage

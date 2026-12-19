@@ -1,6 +1,8 @@
 package cli
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -31,7 +33,12 @@ func (s sourceOptions) analyze(cmd *cobra.Command, path string, assumeParams boo
 	if cmd.Flags().Changed("max-project-work") {
 		limits.MaxProjectWork = &s.maxWork
 	}
-	return engine.AnalyzeReport(path, engine.Options{AssumeParams: assumeParams, Progress: func(stage string) { progress.Report(cmd.Context(), stage) }}, limits)
+	a, err := engine.AnalyzeReport(path, engine.Options{AssumeParams: assumeParams, Progress: func(stage string) { progress.Report(cmd.Context(), stage) }}, limits)
+	if err != nil && s.output != "" {
+		writeErr := os.WriteFile(s.output, []byte(`{"status":"failed","outcome":"failed"}`+"\n"), 0600)
+		return a, errors.Join(err, writeErr)
+	}
+	return a, err
 }
 
 func (s sourceOptions) write(cmd *cobra.Command, opts *options, report finding.Report, a engine.Analysis) error {
@@ -44,8 +51,7 @@ func (s sourceOptions) write(cmd *cobra.Command, opts *options, report finding.R
 		}
 	}
 	if s.output != "" {
-		raw := a.Raw
-		if err := os.WriteFile(s.output, append(raw, '\n'), 0600); err != nil {
+		if err := writeAnalysis(s.output, a); err != nil {
 			return err
 		}
 	}
@@ -71,4 +77,51 @@ func writeSourceSARIF(path string, report finding.Report) error {
 		return closeErr
 	}
 	return os.Rename(f.Name(), path)
+}
+
+// Keep engine status and stop details intact. A marker can make even a
+// legacy run known incomplete, but its absence cannot prove completion.
+func analysisOutcome(a engine.Analysis) string {
+	if a.Status == "stopped" {
+		var reason string
+		if a.Progress.Stop != nil {
+			_ = json.Unmarshal(a.Progress.Stop.Reason, &reason)
+		}
+		switch reason {
+		case "deadline_exceeded":
+			return "timeout"
+		case "cancelled":
+			return "cancelled"
+		}
+		return "incomplete"
+	}
+	for _, f := range a.Findings {
+		if f.ID == "sast:analysis-incomplete" || f.ID == "sast:secrets-unchecked" {
+			return "incomplete"
+		}
+	}
+	switch a.Status {
+	case "finished":
+		return "complete"
+	case "partial":
+		return "partial"
+	}
+	return "unknown"
+}
+
+func writeAnalysis(path string, a engine.Analysis) error {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(a.Raw, &fields); err != nil {
+		return err
+	}
+	outcome, err := json.Marshal(analysisOutcome(a))
+	if err != nil {
+		return err
+	}
+	fields["outcome"] = outcome
+	raw, err := json.Marshal(fields)
+	if err != nil {
+		return err
+	}
+	return os.WriteFile(path, append(raw, '\n'), 0600)
 }

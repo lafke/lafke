@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"strings"
 	"testing"
@@ -95,7 +96,16 @@ echo '` + raw + `'
 					t.Fatal("SARIF outputs differ")
 				}
 				details, err := os.ReadFile(out)
-				if err != nil || strings.TrimSpace(string(details)) != raw {
+				var got, want map[string]any
+				if err != nil || json.Unmarshal(details, &got) != nil || json.Unmarshal([]byte(raw), &want) != nil {
+					t.Fatalf("details %s %v", details, err)
+				}
+				expected := map[string]string{"finished": "complete", "partial": "partial", "stopped": "incomplete"}[tc.status]
+				if strings.Contains(tc.stop, "deadline_exceeded") {
+					expected = "timeout"
+				}
+				want["outcome"] = expected
+				if !reflect.DeepEqual(got, want) {
 					t.Fatalf("details %s %v", details, err)
 				}
 				if tc.status == "stopped" {
@@ -120,5 +130,69 @@ echo '` + raw + `'
 				}
 			})
 		}
+	}
+}
+
+func TestAnalysisOutcomes(t *testing.T) {
+	for _, tc := range []struct{ status, reason, want string }{
+		{"finished", "", "complete"}, {"partial", "", "partial"}, {"legacy", "", "unknown"},
+		{"stopped", `"deadline_exceeded"`, "timeout"}, {"stopped", `"cancelled"`, "cancelled"},
+		{"stopped", `{"work_budget_exceeded":"project_work"}`, "incomplete"},
+	} {
+		a := engine.Analysis{Status: tc.status}
+		if tc.reason != "" {
+			if err := json.Unmarshal([]byte(`{"progress":{"stop":{"reason":`+tc.reason+`}}}`), &a); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if got := analysisOutcome(a); got != tc.want {
+			t.Errorf("%v got %s", tc, got)
+		}
+	}
+	var a engine.Analysis
+	if err := json.Unmarshal([]byte(`{"status":"partial","findings":[{"id":"sast:analysis-incomplete"}]}`), &a); err != nil {
+		t.Fatal(err)
+	}
+	if analysisOutcome(a) != "incomplete" {
+		t.Fatal("missing marker")
+	}
+}
+
+func TestAnalysisFailureOutput(t *testing.T) {
+	t.Setenv(engine.EnvPath, filepath.Join(t.TempDir(), "missing"))
+	path := filepath.Join(t.TempDir(), "analysis.json")
+	if err := os.WriteFile(path, []byte(`{"status":"finished"}`), 0600); err != nil {
+		t.Fatal(err)
+	}
+	root := NewRoot("test", "none", "unknown")
+	root.SetArgs([]string{"sast", t.TempDir(), "--analysis-output", path})
+	if root.Execute() == nil {
+		t.Fatal("expected engine error")
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || strings.TrimSpace(string(data)) != `{"status":"failed","outcome":"failed"}` {
+		t.Fatalf("%s %v", data, err)
+	}
+}
+
+func TestAnalysisOutputErrorKeepsStdout(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("shell fixture")
+	}
+	fake := filepath.Join(t.TempDir(), "engine")
+	script := `#!/bin/sh
+cat >/dev/null
+echo '{"status":"finished","discovered_files":0,"coverage":{"files":[]},"progress":{"work":{},"source_files_processed":0},"stage_us":{},"parser_bytes":0,"findings":[]}'
+`
+	if err := os.WriteFile(fake, []byte(script), 0755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(engine.EnvPath, fake)
+	root := NewRoot("test", "none", "unknown")
+	var buf bytes.Buffer
+	root.SetOut(&buf)
+	root.SetArgs([]string{"sast", t.TempDir(), "--format", "json", "--analysis-output", t.TempDir()})
+	if root.Execute() == nil || !json.Valid(buf.Bytes()) {
+		t.Fatalf("expected report before write error, got %s", buf.String())
 	}
 }
