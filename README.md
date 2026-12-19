@@ -68,6 +68,20 @@ Exit code 0 means success, 1 a trust violation or finding, 2 an operational erro
 
 ### Source analysis details
 
+Use `lafke engine info` for the selected executable or
+`lafke engine info --format json` for one JSON object. It gives the absolute
+`path`, lowercase hex `sha256`, engine `version`, `protocol` and `build`
+(null on older engines). The CLI hashes the file before and after running
+`version` and fails if the digests differ. Inspection runs the selected
+executable, so use a trusted path. Existing `engine status` output is unchanged.
+
+The engine reports `build.revision` (full Git commit), `dirty` (including
+nonignored untracked files), Rust target `os` and `arch`, Cargo `profile`
+family and boolean `research`, `rulepack_tool` and `release_rulepacks`.
+Unknown revision or working tree state is null. A dirty build can differ
+from its commit. Neither these claims nor a local hash verifies distribution
+provenance. Verify an attestation separately.
+
 Use `lafke sast . --analysis-output ../analysis.json` or the same flag with
 `security`. The separate JSON file preserves engine findings and evidence in
 their original order, before imports, exceptions and policy changes. It can

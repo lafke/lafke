@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -27,6 +28,7 @@ code work without the engine.`,
 	cmd.AddCommand(newEngineInstallCommand(opts, "install", "Download and install the engine"))
 	cmd.AddCommand(newEngineInstallCommand(opts, "update", "Install the newest compatible engine and remove older ones"))
 	cmd.AddCommand(newEngineStatusCommand())
+	cmd.AddCommand(newEngineInfoCommand(opts))
 	cmd.AddCommand(newEngineListCommand(opts))
 	return cmd
 }
@@ -179,4 +181,39 @@ func githubToken() string {
 		return t
 	}
 	return os.Getenv("GITHUB_TOKEN")
+}
+
+func buildValue[T any](v *T) string {
+	if v == nil {
+		return "unknown"
+	}
+	return fmt.Sprint(*v)
+}
+
+func newEngineInfoCommand(opts *options) *cobra.Command {
+	return &cobra.Command{
+		Use: "info", Short: "Inspect the selected engine binary and its self-reported build",
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if opts.format != "text" && opts.format != "json" {
+				return opErr(errors.New("engine info supports text and json"))
+			}
+			v, err := engine.Inspect()
+			if err != nil {
+				return opErr(err)
+			}
+			out := cmd.OutOrStdout()
+			if opts.format == "json" {
+				return json.NewEncoder(out).Encode(v)
+			}
+			fmt.Fprintf(out, "engine: %s\nsha256: %s\nversion: %s\nprotocol: %d\n", v.Path, v.SHA256, v.Version, v.Protocol)
+			b := v.Build
+			if b == nil {
+				fmt.Fprintln(out, "build: unknown")
+				return nil
+			}
+			fmt.Fprintf(out, "revision (self-reported): %s\ndirty: %s\ntarget: %s/%s\nprofile: %s\nresearch: %s\nrulepack-tool: %s\nrelease-rulepacks: %s\n", buildValue(b.Revision), buildValue(b.Dirty), b.OS, b.Arch, b.Profile, buildValue(b.Research), buildValue(b.RulepackTool), buildValue(b.ReleaseRulepacks))
+			return nil
+		},
+	}
 }
