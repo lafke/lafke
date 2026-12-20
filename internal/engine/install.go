@@ -46,12 +46,20 @@ var (
 	releasesAPI = "https://api.github.com/repos/" + ReleasesRepo + "/releases"
 )
 
+func attestationArgs(path string, strict bool) []string {
+	args := []string{"attestation", "verify", path, "--repo", ReleasesRepo}
+	if strict {
+		args = append(args, "--signer-workflow", ReleasesRepo+"/.github/workflows/release.yml")
+	}
+	return args
+}
+
 // verifyAttestation checks the GitHub attestation of a downloaded file. Tests replace it.
-var verifyAttestation = func(ctx context.Context, path string) error {
+var verifyAttestation = func(ctx context.Context, path string, strict bool) error {
 	if _, err := exec.LookPath("gh"); err != nil {
 		return errors.New("the GitHub CLI (gh) is required to verify provenance; install it or skip verification")
 	}
-	out, err := exec.CommandContext(ctx, "gh", "attestation", "verify", path, "--repo", ReleasesRepo).CombinedOutput()
+	out, err := exec.CommandContext(ctx, "gh", attestationArgs(path, strict)...).CombinedOutput()
 	if err != nil {
 		return fmt.Errorf("attestation verification failed for %s: %s", filepath.Base(path), strings.TrimSpace(string(out)))
 	}
@@ -86,6 +94,8 @@ type InstallOptions struct {
 	// SkipAttestation installs without verifying provenance. The sha256 from the
 	// manifest is still checked.
 	SkipAttestation bool
+	// RequireReleaseWorkflow verifies all three downloads even for a cached version.
+	RequireReleaseWorkflow bool
 
 	// Force downloads the engine again even when that version is already installed.
 	Force bool
@@ -293,6 +303,9 @@ func resolve(ctx context.Context, opts InstallOptions) ([]byte, Manifest, error)
 
 // Install downloads, verifies and installs an engine and returns it.
 func Install(ctx context.Context, opts InstallOptions) (Installed, error) {
+	if opts.RequireReleaseWorkflow && opts.SkipAttestation {
+		return Installed{}, errors.New("cannot require the release workflow and skip attestation")
+	}
 	progress := opts.Progress
 	if progress == nil {
 		progress = func(string) {}
@@ -302,7 +315,7 @@ func Install(ctx context.Context, opts InstallOptions) (Installed, error) {
 	if err != nil {
 		return Installed{}, err
 	}
-	if !opts.Force {
+	if !opts.Force && !opts.RequireReleaseWorkflow {
 		for _, in := range List() {
 			if in.Version != m.Version {
 				continue
@@ -332,7 +345,7 @@ func Install(ctx context.Context, opts InstallOptions) (Installed, error) {
 		if err := os.WriteFile(path, manifestRaw, 0o600); err != nil {
 			return Installed{}, err
 		}
-		if err := verifyAttestation(ctx, path); err != nil {
+		if err := verifyAttestation(ctx, path, opts.RequireReleaseWorkflow); err != nil {
 			return Installed{}, err
 		}
 	}
@@ -352,7 +365,7 @@ func Install(ctx context.Context, opts InstallOptions) (Installed, error) {
 	}
 	if !opts.SkipAttestation {
 		progress("verifying attestation")
-		if err := verifyAttestation(ctx, archivePath); err != nil {
+		if err := verifyAttestation(ctx, archivePath, opts.RequireReleaseWorkflow); err != nil {
 			return Installed{}, err
 		}
 	}
@@ -362,7 +375,7 @@ func Install(ctx context.Context, opts InstallOptions) (Installed, error) {
 		return Installed{}, err
 	}
 	if !opts.SkipAttestation {
-		if err := verifyAttestation(ctx, binPath); err != nil {
+		if err := verifyAttestation(ctx, binPath, opts.RequireReleaseWorkflow); err != nil {
 			return Installed{}, err
 		}
 	}

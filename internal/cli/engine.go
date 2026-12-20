@@ -35,7 +35,7 @@ code work without the engine.`,
 
 func newEngineInstallCommand(opts *options, use, short string) *cobra.Command {
 	var version string
-	var skipAttestation, force bool
+	var skipAttestation, force, strict bool
 	update := use == "update"
 	cmd := &cobra.Command{
 		Use:   use,
@@ -47,11 +47,12 @@ func newEngineInstallCommand(opts *options, use, short string) *cobra.Command {
 			}
 			out := cmd.OutOrStdout()
 			in, err := engine.Install(cmd.Context(), engine.InstallOptions{
-				Version:         version,
-				SkipAttestation: skipAttestation,
-				Force:           force,
-				Token:           githubToken(),
-				Progress:        func(stage string) { fmt.Fprintln(cmd.ErrOrStderr(), stage) },
+				Version:                version,
+				SkipAttestation:        skipAttestation,
+				RequireReleaseWorkflow: strict,
+				Force:                  force,
+				Token:                  githubToken(),
+				Progress:               func(stage string) { fmt.Fprintln(cmd.ErrOrStderr(), stage) },
 			})
 			if err != nil {
 				return opErr(err)
@@ -86,6 +87,7 @@ func newEngineInstallCommand(opts *options, use, short string) *cobra.Command {
 			return nil
 		},
 	}
+	cmd.Flags().BoolVar(&strict, "require-release-workflow", false, "download again and require GitHub attestations from the release workflow")
 	cmd.Flags().BoolVar(&skipAttestation, "skip-attestation", false, "install without verifying the GitHub attestation (the sha256 is still checked)")
 	cmd.Flags().BoolVar(&force, "force", false, "download the engine again even when that version is already installed")
 	if !update {

@@ -67,7 +67,7 @@ func fakeReleases(t *testing.T, releases ...release) {
 
 	oldURL, oldAPI, oldVerify := releasesURL, releasesAPI, verifyAttestation
 	releasesURL, releasesAPI = srv.URL+"/releases", srv.URL+"/api/releases"
-	verifyAttestation = func(context.Context, string) error { return nil }
+	verifyAttestation = func(context.Context, string, bool) error { return nil }
 	t.Cleanup(func() { releasesURL, releasesAPI, verifyAttestation = oldURL, oldAPI, oldVerify })
 }
 
@@ -158,7 +158,7 @@ func TestInstallChecksum(t *testing.T) {
 
 func TestInstallAttestationFailure(t *testing.T) {
 	fakeReleases(t, release{"v1.0.0", ProtocolVersion})
-	verifyAttestation = func(context.Context, string) error { return errors.New("no attestation") }
+	verifyAttestation = func(context.Context, string, bool) error { return errors.New("no attestation") }
 	if _, err := Install(context.Background(), InstallOptions{}); err == nil || !strings.Contains(err.Error(), "no attestation") {
 		t.Fatalf("err = %v", err)
 	}
@@ -306,5 +306,36 @@ func TestInstallReusesInstalledVersionUnlessForced(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(first.Path); !bytes.Equal(got, body) {
 		t.Fatal("--force did not replace the executable")
+	}
+}
+
+func TestReleaseWorkflowVerification(t *testing.T) {
+	fakeReleases(t, release{"v1.2.0", ProtocolVersion})
+	ctx := context.Background()
+	if _, err := Install(ctx, InstallOptions{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Install(ctx, InstallOptions{RequireReleaseWorkflow: true, SkipAttestation: true}); err == nil {
+		t.Fatal("contradictory options accepted")
+	}
+	calls := 0
+	verifyAttestation = func(_ context.Context, path string, strict bool) error {
+		calls++
+		if !strict {
+			t.Fatal("workflow requirement dropped")
+		}
+		if calls == 3 {
+			return errors.New("wrong signer")
+		}
+		return nil
+	}
+	if _, err := Install(ctx, InstallOptions{RequireReleaseWorkflow: true}); err == nil || calls != 3 {
+		t.Fatalf("verification error %v after %d calls", err, calls)
+	}
+	if got := strings.Join(attestationArgs("asset", true), " "); got != "attestation verify asset --repo lafke/engine-releases --signer-workflow lafke/engine-releases/.github/workflows/release.yml" {
+		t.Fatal(got)
+	}
+	if got := strings.Join(attestationArgs("asset", false), " "); got != "attestation verify asset --repo lafke/engine-releases" {
+		t.Fatal(got)
 	}
 }

@@ -174,3 +174,11 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
+
+For stricter Engine provenance, pass `--require-release-workflow` to
+`lafke engine install` or `lafke engine update`. This downloads even a cached
+version and checks the manifest, archive and executable with both `--repo` and
+`--signer-workflow lafke/engine-releases/.github/workflows/release.yml`.
+Use a GitHub CLI that lists this flag in `gh attestation verify --help`.
+Unsupported versions and signer mismatches stop installation. This option
+conflicts with `--skip-attestation`. Offline analysis is unchanged.
