@@ -69,10 +69,17 @@ echo '` + raw + `'
 					args = append(args, "--coverage-output", summary, "--record", record, "--scope-id", "test")
 				}
 				root := NewRoot("v1", "test", "test")
-				var buf bytes.Buffer
+				var buf, diagnostics bytes.Buffer
 				root.SetOut(&buf)
+				root.SetErr(&diagnostics)
 				root.SetArgs(args)
 				err := root.Execute()
+				if got := strings.Contains(diagnostics.String(), "partial source analysis"); got != (tc.status == "partial") {
+					t.Fatalf("unexpected diagnostics for %s: %q", tc.status, diagnostics.String())
+				}
+				if tc.status == "partial" && (!strings.Contains(diagnostics.String(), "1 incomplete file") || strings.Contains(diagnostics.String(), "main.js")) {
+					t.Fatalf("expected a count without paths: %q", diagnostics.String())
+				}
 				var exit exitError
 				if err != nil && !asExit(err, &exit) || exit.code != tc.code {
 					t.Fatalf("exit %v, want %d", err, tc.code)

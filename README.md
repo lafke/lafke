@@ -110,7 +110,9 @@ separate research instrumentation. The public report makes no estimate
 for missing measurements and does not expose the Research API.
 
 Check `status` first. A `finished` run can still exclude files. A `partial` run
-has gaps, such as unresolved calls or imports. Inspect `coverage.files` and
+has gaps, such as unresolved calls or imports. The CLI warns on stderr and
+counts file entries marked `incomplete` even when no finding describes the gap.
+Inspect `coverage.files` and
 the unresolved references in `coverage`, work counters in `progress`, stage
 times in microseconds in `stage_us`, `parser_bytes` and optional `process_memory`
 in KiB. Gaps alone do not change severity or exception rules. Unsuppressed

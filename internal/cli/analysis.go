@@ -58,6 +58,15 @@ func (s sourceOptions) write(cmd *cobra.Command, opts *options, report finding.R
 	if a.Status == "stopped" {
 		return fmt.Errorf("source analysis stopped before completion")
 	}
+	if a.Status == "partial" {
+		count := 0
+		for _, file := range a.Coverage.Files {
+			if file.Status == "incomplete" {
+				count++
+			}
+		}
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: partial source analysis (%d incomplete file entries). See --analysis-output for coverage details.\n", count)
+	}
 	return nil
 }
 
