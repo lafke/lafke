@@ -32,7 +32,7 @@ The engine is released on its own schedule: its source is private, so the public
 - `pkg/lockfile`, `pkg/policy`, `pkg/exceptions`: public types and validation.
 - `schemas/`: JSON schemas, embedded and used to validate command output.
 - `docs/`, `examples/`, `action/` + `action.yml`, `scripts/install.sh`.
-- `scripts/package.sh <goos> <goarch> <version>`: builds the CLI and writes
+- `go run ./scripts/package <goos> <goarch> <version>`: builds the CLI and writes
   `lafke_<os>_<arch>.tar.gz` (`.zip` on Windows). `.github/workflows/build.yml` runs it
   for every platform; `release.yml` runs it at a `v*` tag, attests provenance and publishes
   the release. The engine is not part of it. Its release tag is independent of this
@@ -79,3 +79,14 @@ committing as if it passed.
   other version cannot handle bumps `ProtocolVersion` here and `protocolVersion` in the
   engine together. A backward compatible addition, such as a new optional field, does not.
   `lafke engine install` only selects engines whose protocol equals `ProtocolVersion`.
+
+## Development scripts
+
+Use Go and prefer its standard library for new development, build, test, evaluation,
+audit and release tools. Keep complex logic in Go. Run gofmt, go vet and go test.
+Use POSIX sh for public installers and bootstrap steps before Go is available.
+Limit Bash to host-specific operations or features POSIX sh cannot provide.
+Keep shell launchers thin. Avoid Python and other languages for development tools.
+Reserve Rust for the engine, reasoning and Rust-specific verification. Product code,
+its tests and runtime-specific probes keep their native language. Document the
+reason and scope of any exception. Keep existing release and security checks intact.

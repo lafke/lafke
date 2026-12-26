@@ -166,7 +166,7 @@ go test ./...
 Building this repository gives you the CLI only. The engine lives in a separate,
 private repository; tests that need it are skipped unless `LAFKE_ENGINE` points to a
 `lafke-engine` executable; `lafke engine install` fetches a released one.
-`scripts/package.sh <goos> <goarch> <version>` builds the CLI release archive.
+`go run ./scripts/package <goos> <goarch> <version>` builds the CLI release archive.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
 [SECURITY.md](SECURITY.md) to report a vulnerability.

@@ -33,7 +33,7 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
       - name: Package
-        run: sh scripts/package.sh ${{ matrix.goos }} ${{ matrix.goarch }} dev
+        run: go run ./scripts/package ${{ matrix.goos }} ${{ matrix.goarch }} dev
       - name: Smoke test
         if: matrix.goos == 'linux' && matrix.goarch == 'amd64'
         env:
