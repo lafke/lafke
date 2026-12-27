@@ -84,7 +84,7 @@ func runUninstall(cmd *cobra.Command, uo *uninstallOptions) error {
 		fmt.Fprintf(out, "  %s (downloaded engines)\n", engine.InstallDir())
 	}
 	if !uo.keepCache {
-		fmt.Fprintf(out, "  %s (cached responses)\n", httpx.CacheDir())
+		fmt.Fprintf(out, "  %s (cached responses and host vulnerability data)\n", httpx.CacheDir())
 	}
 	if uo.dryRun {
 		return nil
@@ -111,6 +111,9 @@ func runUninstall(cmd *cobra.Command, uo *uninstallOptions) error {
 		}
 	}
 	if !uo.keepCache {
+		if err := removeHostData(); err != nil {
+			failed = append(failed, fmt.Sprintf("host data: %v", err))
+		}
 		if _, err := httpx.Clear(); err != nil {
 			failed = append(failed, fmt.Sprintf("cache: %v", err))
 		} else if err := os.Remove(httpx.CacheDir()); err != nil && !errors.Is(err, fs.ErrNotExist) {

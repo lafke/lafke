@@ -36,13 +36,14 @@ func newSecurityCommand(opts *options) *cobra.Command {
 	var coverageOutput string
 	var recordPath, scopeID string
 	var orgFile, serviceID, orgDate string
-	var gitHistory bool
+	var gitHistory, scanHost bool
 	var scopes cloudScopes
 	cmd := &cobra.Command{
 		Use:   "security [path]",
 		Short: "Audit dependencies, source code, secrets, and infrastructure together",
 		Long: `Run dependency auditing and offline source, secret, and infrastructure analysis
-in one severity-ranked report. Dependency checks use the supported lockfiles in
+in one severity-ranked report. The machine itself is scanned only with --host.
+Dependency checks use the supported lockfiles in
 the project directory; no lafke.lock is required or written. If none is found,
 the report explicitly marks dependency analysis as unchecked. Use --import to
 include other scanners' SARIF results, or --target for opt-in live HTTP checks
@@ -167,6 +168,15 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 				found = append(found, historical.Findings...)
 				scanErr = errors.Join(scanErr, e)
 			}
+			var hostScan *finding.Scan
+			if scanHost {
+				hostReport, e := runHostScan(cmd.Context(), false, false)
+				if e != nil {
+					return opErr(e)
+				}
+				found = append(found, hostReport.Findings...)
+				hostScan = hostReport.Scan
+			}
 			if abs, err := filepath.Abs(path); err == nil {
 				finding.RelativeTo(found, abs)
 			}
@@ -179,6 +189,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 				}
 				report = governed.Report
 			}
+			report.Scan = hostScan
 			if recordPath != "" {
 				digest, e := pkgpolicy.Fingerprint(pol)
 				if e != nil {
@@ -241,6 +252,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 	cmd.Flags().StringVar(&serviceID, "service", "", "service identity in organization policy")
 	cmd.Flags().StringVar(&orgDate, "policy-date", "", "explicit organization policy evaluation date YYYY-MM-DD")
 	cmd.Flags().BoolVar(&gitHistory, "git-history", false, "also scan reachable HEAD history for credential patterns")
+	cmd.Flags().BoolVar(&scanHost, "host", false, "also scan this machine's installed software and settings (see lafke host)")
 	scopes.bind(cmd)
 	return cmd
 }

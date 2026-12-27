@@ -5,6 +5,8 @@ package inventory
 import (
 	"cmp"
 	"slices"
+
+	"github.com/lafke/lafke/internal/finding"
 )
 
 // Component kinds.
@@ -81,11 +83,7 @@ func (c Component) SourceName() string { return cmp.Or(c.Source, c.Name) }
 func (c Component) Upstream() string { return cmp.Or(c.SourceVersion, c.Version) }
 
 // Check records whether one part of the scan ran.
-type Check struct {
-	Name   string `json:"name"`
-	Status string `json:"status"`
-	Detail string `json:"detail,omitempty"`
-}
+type Check = finding.Check
 
 // Inventory is everything collected from a host.
 type Inventory struct {

@@ -36,6 +36,8 @@ type Report struct {
 	Version    int    `json:"version"`
 	Limitation string `json:"limitation"`
 	Items      []Item `json:"items"`
+	// Scan carries a host report's completeness into the ranking.
+	Scan *finding.Scan `json:"scan,omitempty"`
 }
 
 func Read(r io.Reader) (Context, error) {
@@ -57,7 +59,7 @@ func Read(r io.Reader) (Context, error) {
 	return c, nil
 }
 func Rank(r finding.Report, c Context) Report {
-	out := Report{Version: 1, Limitation: "Scores use declared context, not independently verified reachability or effective permissions. Original severity is unchanged.", Items: []Item{}}
+	out := Report{Version: 1, Limitation: "Scores use declared context, not independently verified reachability or effective permissions. Original severity is unchanged.", Items: []Item{}, Scan: r.Scan}
 	for _, f := range r.Findings {
 		item := Item{Key: baseline.Key(f), Score: (f.Severity.Rank() + 1) * 10, Finding: f, Reasons: []string{"original severity: " + string(f.Severity)}, Evidence: []string{}}
 		var match *Asset
@@ -86,6 +88,27 @@ func Rank(r finding.Report, c Context) Report {
 			}
 		} else {
 			item.Reasons = append(item.Reasons, "asset context: unknown")
+		}
+		if a := f.Advisory; a != nil {
+			// Signals observed about the vulnerability, not declared about the asset.
+			if a.KEV != nil && *a.KEV {
+				item.Score += 30
+				item.Reasons = append(item.Reasons, "listed in CISA KEV as exploited")
+			}
+			switch {
+			case a.EPSS == nil:
+				item.Reasons = append(item.Reasons, "EPSS: unknown")
+			case *a.EPSS >= 0.5:
+				item.Score += 15
+				item.Reasons = append(item.Reasons, fmt.Sprintf("EPSS %.3f", *a.EPSS))
+			case *a.EPSS >= 0.1:
+				item.Score += 8
+				item.Reasons = append(item.Reasons, fmt.Sprintf("EPSS %.3f", *a.EPSS))
+			}
+			if a.Fixed != "" {
+				item.Score += 2
+				item.Reasons = append(item.Reasons, "a fixed version is available")
+			}
 		}
 		if f.Suppressed != nil {
 			item.Score = 0

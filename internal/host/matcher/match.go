@@ -22,19 +22,11 @@ const StaleAfter = 7 * 24 * time.Hour
 // Loader reads a downloaded dataset.
 type Loader func(id string) (advisory.Dataset, error)
 
-// Data describes a dataset a scan read.
-type Data struct {
-	ID        string `json:"id"`
-	URL       string `json:"url"`
-	FetchedAt string `json:"fetchedAt"`
-	Coverage  string `json:"coverage,omitempty"`
-}
-
 // Result is what matching concluded and what it could not.
 type Result struct {
 	Findings []finding.Finding
 	Checks   []inventory.Check
-	Data     []Data
+	Data     []finding.DataSource
 }
 
 type matcher struct {
@@ -93,7 +85,7 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	for _, gap := range d.Gaps {
 		m.check("data:"+id, inventory.StatusUnchecked, gap)
 	}
-	m.out.Data = append(m.out.Data, Data{ID: id, URL: d.URL, FetchedAt: d.FetchedAt.UTC().Format(time.RFC3339), Coverage: d.Window})
+	m.out.Data = append(m.out.Data, finding.DataSource{ID: id, URL: d.URL, FetchedAt: d.FetchedAt.UTC().Format(time.RFC3339), Coverage: d.Window})
 	if age := m.now.Sub(d.FetchedAt); age > StaleAfter {
 		m.out.Findings = append(m.out.Findings, finding.Finding{
 			ID: "host:database-stale", Severity: finding.SeverityLow, Title: "Vulnerability data is out of date",

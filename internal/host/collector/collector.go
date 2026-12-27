@@ -10,7 +10,20 @@ import (
 	"github.com/lafke/lafke/internal/host/system"
 )
 
-// Collect reads the operating system and its installed software. A part that cannot be
+// Platform reads only which operating system this is, enough to choose its data.
+func Platform(env system.Env) inventory.OS {
+	inv := inventory.Inventory{OS: inventory.OS{Family: env.GOOS, ID: env.GOOS, Arch: env.GOARCH}}
+	switch env.GOOS {
+	case "linux":
+		readOSRelease(env, &inv)
+	case "darwin":
+		inv.OS.ID = "macos"
+	}
+	return inv.OS
+}
+
+// Collect reads the operating system and its installed packages; Tools adds developer
+// tools. A part that cannot be
 // read is recorded as a check, so it is never mistaken for an empty one.
 func Collect(ctx context.Context, env system.Env) inventory.Inventory {
 	inv := inventory.Inventory{OS: inventory.OS{Family: env.GOOS, ID: env.GOOS, Arch: env.GOARCH}}
@@ -24,7 +37,6 @@ func Collect(ctx context.Context, env system.Env) inventory.Inventory {
 	default:
 		inv.Record("os", inventory.StatusUnchecked, "operating system inventory is not supported on "+env.GOOS)
 	}
-	Tools(ctx, env, &inv)
 	inv.Normalize()
 	return inv
 }

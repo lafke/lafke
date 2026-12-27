@@ -84,6 +84,7 @@ func NewRoot(version, commit, date string) *cobra.Command {
 	root.AddCommand(newCallReachabilityCommand(opts))
 	root.AddCommand(newAuditCommand(opts))
 	root.AddCommand(newSecurityCommand(opts))
+	root.AddCommand(newHostCommand(opts))
 	root.AddCommand(newDASTCommand(opts))
 	root.AddCommand(newAuthorizationCommand(opts))
 	root.AddCommand(newScenarioCommand(opts))

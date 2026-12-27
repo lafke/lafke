@@ -1,0 +1,248 @@
+package cli
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lafke/lafke/internal/exceptions"
+	"github.com/lafke/lafke/internal/finding"
+	"github.com/lafke/lafke/internal/host"
+	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/collector"
+	"github.com/lafke/lafke/internal/host/system"
+	"github.com/lafke/lafke/internal/policy"
+	"github.com/lafke/lafke/internal/prioritization"
+	pkgpolicy "github.com/lafke/lafke/pkg/policy"
+	"github.com/spf13/cobra"
+)
+
+// The inspected machine and the downloader, replaced in tests.
+var (
+	hostEnv     = system.Local
+	hostFetcher = advisory.NewFetcher
+)
+
+func hostStore() (advisory.Store, error) {
+	dir, err := advisory.DefaultDir()
+	if err != nil {
+		return advisory.Store{}, fmt.Errorf("locate the host database: %w", err)
+	}
+	return advisory.Store{Dir: dir}, nil
+}
+
+func removeHostData() error {
+	store, err := hostStore()
+	if err != nil {
+		return err
+	}
+	_, err = store.Remove()
+	return err
+}
+
+func runHostScan(ctx context.Context, vulnerabilities, misconfigurations bool) (finding.Report, error) {
+	store, err := hostStore()
+	if err != nil {
+		return finding.Report{}, err
+	}
+	return host.Scan(ctx, host.Options{Vulnerabilities: vulnerabilities, Misconfigurations: misconfigurations,
+		Env: hostEnv(), Store: store, Now: time.Now().UTC()}), nil
+}
+
+func newHostCommand(opts *options) *cobra.Command {
+	var vulnerabilities, misconfigurations, prioritize bool
+	var failOn string
+	cmd := &cobra.Command{
+		Use:   "host",
+		Short: "Scan this machine for vulnerable software and risky settings",
+		Long: `Scan the machine lafke runs on: operating system and packages, developer tools
+and runtimes, and security settings. Vulnerabilities and risky settings are
+separate findings.
+
+The scan only reads. It needs no administrator rights, changes nothing, and uses
+no network: advisories come from a local database, which lafke host db update
+downloads. Nothing about this machine is sent anywhere.
+
+Parts that are not supported or cannot be read are reported as findings of their
+own, never as clean. Exit status is 1 for findings at or above --fail-on and 2
+when a check that should have run could not.
+
+Accepted findings are read only from the file named by --exceptions.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			threshold, err := finding.ParseSeverity(failOn)
+			if err != nil {
+				return opErr(err)
+			}
+			if _, err := hostNetwork(opts); err != nil {
+				return err
+			}
+			format := strings.ToLower(opts.format)
+			if prioritize && format != "text" && format != "" && format != "json" {
+				return opErr(fmt.Errorf("--prioritize supports --format text or json"))
+			}
+			report, err := runHostScan(cmd.Context(), vulnerabilities, misconfigurations)
+			if err != nil {
+				return opErr(err)
+			}
+			if opts.exceptions != "" {
+				accepted, err := exceptions.Load(opts.exceptions)
+				if err != nil {
+					return opErr(err)
+				}
+				report = exceptions.Apply(report, accepted, time.Now().UTC())
+			}
+			if prioritize {
+				err = writePriority(cmd.OutOrStdout(), report, format)
+			} else {
+				err = finding.Write(cmd.OutOrStdout(), report, opts.format)
+			}
+			if err != nil {
+				return opErr(err)
+			}
+			if err := hostIncompleteErr(report); err != nil {
+				return err
+			}
+			if !opts.noFail {
+				if n := report.AtLeast(threshold); n > 0 {
+					return trustErr("findings at or above %s: %d", threshold, n)
+				}
+			}
+			return nil
+		},
+	}
+	cmd.Flags().BoolVar(&vulnerabilities, "vulnerabilities", false, "check installed software against advisories (both checks run when neither flag is given)")
+	cmd.Flags().BoolVar(&misconfigurations, "misconfigurations", false, "check security settings")
+	cmd.Flags().BoolVar(&prioritize, "prioritize", false, "order findings by severity and exploitation signals (text or json)")
+	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
+	cmd.AddCommand(newHostDBCommand(opts))
+	return cmd
+}
+
+func writePriority(w io.Writer, report finding.Report, format string) error {
+	ranked := prioritization.Rank(report, prioritization.Context{Version: 1})
+	ranked.Limitation = "Scores combine severity, CISA KEV listing and EPSS. They do not show whether the vulnerable code is reachable on this machine."
+	if format == "json" {
+		enc := json.NewEncoder(w)
+		enc.SetIndent("", "  ")
+		return enc.Encode(ranked)
+	}
+	fmt.Fprintln(w, ranked.Limitation)
+	if s := ranked.Scan; s != nil {
+		fmt.Fprintf(w, "host scan %s\n", s.Status)
+	}
+	for _, item := range ranked.Items {
+		fmt.Fprintf(w, "%d [%s] %s %s\n", item.Score, item.Finding.Severity, item.Finding.ID, item.Finding.Subject)
+	}
+	return nil
+}
+
+// hostNetwork applies the policy's network mode and the flags that override it.
+func hostNetwork(opts *options) (pkgpolicy.Network, error) {
+	pol, err := policy.LoadWithProfile(opts.policy, opts.profile)
+	if err != nil {
+		return pkgpolicy.Network{}, opErr(err)
+	}
+	return scanOptions(opts, pol)
+}
+
+func newHostDBCommand(opts *options) *cobra.Command {
+	db := &cobra.Command{Use: "db", Short: "Manage the local vulnerability database used by lafke host"}
+
+	var sources []string
+	update := &cobra.Command{
+		Use:   "update",
+		Short: "Download the advisories for this machine's operating system",
+		Long: `Download public advisory feeds into the local database. Which feeds are asked
+for follows from the operating system; the requests carry nothing about installed
+software. A feed that fails keeps its previous copy. --source selects feeds by
+name, such as debian:trixie, ubuntu:24.04, msrc or kev.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			net, err := hostNetwork(opts)
+			if err != nil {
+				return err
+			}
+			if net.Mode == pkgpolicy.ModeOffline {
+				return opErr(errors.New("host db update needs the network and offline mode is set"))
+			}
+			store, err := hostStore()
+			if err != nil {
+				return opErr(err)
+			}
+			ids := sources
+			if len(ids) == 0 {
+				ids = advisory.Plan(collector.Platform(hostEnv()))
+			}
+			out := cmd.OutOrStdout()
+			failed := 0
+			advisory.Update(cmd.Context(), hostFetcher(), store, ids, func(r advisory.Result) {
+				if r.Err != nil {
+					failed++
+					fmt.Fprintf(out, "%-16s failed: %v\n", r.ID, r.Err)
+					return
+				}
+				fmt.Fprintf(out, "%-16s %d entries\n", r.ID, r.Entries)
+			})
+			if failed > 0 {
+				return opErr(fmt.Errorf("%d of %d feeds failed; their previous copies are unchanged", failed, len(ids)))
+			}
+			return nil
+		},
+	}
+	update.Flags().StringArrayVar(&sources, "source", nil, "download only this feed (repeatable)")
+
+	status := &cobra.Command{
+		Use: "status", Short: "Show which advisories are downloaded and how old they are", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			store, err := hostStore()
+			if err != nil {
+				return opErr(err)
+			}
+			out := cmd.OutOrStdout()
+			fmt.Fprintf(out, "database %s\n", store.Dir)
+			ids := advisory.Plan(collector.Platform(hostEnv()))
+			for _, id := range store.List() {
+				if !slices.Contains(ids, id) {
+					ids = append(ids, id)
+				}
+			}
+			for _, id := range ids {
+				d, err := store.Load(id)
+				switch {
+				case errors.Is(err, advisory.ErrMissing):
+					fmt.Fprintf(out, "%-16s not downloaded\n", id)
+				case err != nil:
+					fmt.Fprintf(out, "%-16s damaged\n", id)
+				default:
+					fmt.Fprintf(out, "%-16s %s, %d entries, from %s\n", id, d.FetchedAt.Format(time.RFC3339), d.Len(), d.URL)
+				}
+			}
+			return nil
+		},
+	}
+
+	clear := &cobra.Command{
+		Use: "clear", Short: "Delete the downloaded advisories", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			store, err := hostStore()
+			if err != nil {
+				return opErr(err)
+			}
+			n, err := store.Remove()
+			if err != nil {
+				return opErr(err)
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "removed %d datasets\n", n)
+			return nil
+		},
+	}
+
+	db.AddCommand(update, status, clear)
+	return db
+}

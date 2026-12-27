@@ -52,6 +52,12 @@ func WriteText(w io.Writer, r Report) {
 		fmt.Fprintf(w, " (%s)", strings.Join(parts, ", "))
 	}
 	fmt.Fprintln(w)
+	if s := r.Scan; s != nil {
+		fmt.Fprintf(w, "host scan %s: %s, %d components\n", s.Status, s.describe(), s.Components)
+		for _, d := range s.Data {
+			fmt.Fprintf(w, "  data %s, downloaded %s\n", d.ID, d.FetchedAt)
+		}
+	}
 
 	for _, f := range r.Findings {
 		tag := string(f.Severity)
@@ -74,6 +80,12 @@ func WriteText(w io.Writer, r Report) {
 		if f.Remediation != "" {
 			fmt.Fprintf(w, "  fix      %s\n", f.Remediation)
 		}
+		if a := f.Advisory; a != nil {
+			if risk := a.risk(); risk != "" {
+				fmt.Fprintf(w, "  risk     %s\n", risk)
+			}
+			fmt.Fprintf(w, "  source   %s (%s)\n", a.Source, a.UpdatedAt)
+		}
 		if s := f.Suppressed; s != nil {
 			fmt.Fprintf(w, "  accepted until %s: %s", s.Expires, s.Reason)
 			if s.Approver != "" {
@@ -93,6 +105,17 @@ type sarifLog struct {
 type sarifRun struct {
 	Tool    sarifTool     `json:"tool"`
 	Results []sarifResult `json:"results"`
+	// Invocations and Properties carry a host scan's completeness.
+	Invocations []sarifInvocation `json:"invocations,omitempty"`
+	Properties  *sarifRunScan     `json:"properties,omitempty"`
+}
+
+type sarifInvocation struct {
+	ExecutionSuccessful bool `json:"executionSuccessful"`
+}
+
+type sarifRunScan struct {
+	Scan *Scan `json:"scan"`
 }
 
 type sarifTool struct {
@@ -147,9 +170,10 @@ type sarifSuppression struct {
 }
 
 type sarifProperties struct {
-	Severity    Severity `json:"severity"`
-	Subject     string   `json:"subject,omitempty"`
-	Remediation string   `json:"remediation,omitempty"`
+	Severity    Severity  `json:"severity"`
+	Subject     string    `json:"subject,omitempty"`
+	Remediation string    `json:"remediation,omitempty"`
+	Advisory    *Advisory `json:"advisory,omitempty"`
 }
 
 type sarifMessage struct {
@@ -214,7 +238,7 @@ func WriteSARIF(w io.Writer, r Report) error {
 			Level:               sarifLevel(f.Severity),
 			Message:             sarifMessage{Text: text},
 			PartialFingerprints: map[string]string{"lafke/v1": fingerprint(f)},
-			Properties:          sarifProperties{Severity: f.Severity, Subject: f.Subject, Remediation: f.Remediation},
+			Properties:          sarifProperties{Severity: f.Severity, Subject: f.Subject, Remediation: f.Remediation, Advisory: f.Advisory},
 		}
 		if f.Location != nil {
 			res.Locations = []sarifLocation{sourceLocation(f.Location.File, f.Location.Line, f.Location.Column, "")}
@@ -241,6 +265,10 @@ func WriteSARIF(w io.Writer, r Report) error {
 		Schema:  "https://json.schemastore.org/sarif-2.1.0.json",
 		Version: "2.1.0",
 		Runs:    []sarifRun{{Tool: sarifTool{Driver: driver}, Results: results}},
+	}
+	if r.Scan != nil {
+		log.Runs[0].Invocations = []sarifInvocation{{ExecutionSuccessful: r.Scan.Status != "failed"}}
+		log.Runs[0].Properties = &sarifRunScan{Scan: r.Scan}
 	}
 	enc := json.NewEncoder(w)
 	enc.SetIndent("", "  ")

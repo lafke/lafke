@@ -100,6 +100,9 @@ type Report struct {
 	Tool     string    `json:"tool"`
 	Findings []Finding `json:"findings"`
 
+	// Scan is set when a host was scanned: its platform, data and unchecked parts.
+	Scan *Scan `json:"scan,omitempty"`
+
 	// Location is the file the findings were derived from, such as lafke.lock.
 	// It only anchors SARIF results and is not part of the JSON report.
 	Location string `json:"-"`

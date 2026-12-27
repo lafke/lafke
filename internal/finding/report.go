@@ -102,6 +102,9 @@ func WriteMarkdown(w io.Writer, r Report) error {
 	counts := r.Count()
 	suppressed := r.Suppressed()
 	total := len(r.Findings) - suppressed
+	if s := r.Scan; s != nil {
+		fmt.Fprintf(&b, "Host scan %s: %s, %d components.\n\n", s.Status, s.describe(), s.Components)
+	}
 	if total == 0 && suppressed == 0 {
 		b.WriteString("No findings.\n")
 		_, err := io.WriteString(w, b.String())

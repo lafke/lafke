@@ -7,6 +7,7 @@
   "required": ["tool", "findings"],
   "properties": {
     "tool": { "const": "security" },
+    "scan": { "$ref": "host-report.schema.json#/$defs/scan" },
     "findings": {
       "type": "array",
       "items": {
@@ -22,6 +23,7 @@
           "detail": { "type": "string" },
           "subject": { "type": "string" },
           "remediation": { "type": "string" },
+          "advisory": { "$ref": "host-report.schema.json#/$defs/advisory" },
           "location": { "$ref": "#/$defs/location" },
           "trace": {
             "type": "array",

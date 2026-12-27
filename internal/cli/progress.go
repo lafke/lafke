@@ -13,7 +13,7 @@ import (
 // These commands perform source or dependency analysis. Other commands (including
 // servers and nested orchestration) must not acquire an interactive status line.
 var progressCommands = map[string]bool{
-	"lafke": true, "security": true, "sast": true, "chain": true,
+	"lafke": true, "security": true, "host": true, "sast": true, "chain": true,
 	"scan": true, "audit": true, "lock": true, "verify": true, "diff": true,
 	"update": true, "init": true, "explain": true, "graph": true, "remediate": true,
 }

@@ -1,0 +1,180 @@
+package cli_test
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lafke/lafke/internal/cli"
+	"github.com/lafke/lafke/internal/finding"
+	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/inventory"
+	"github.com/lafke/lafke/internal/host/system"
+	"github.com/lafke/lafke/schemas"
+)
+
+type noNetwork struct{ t *testing.T }
+
+func (n noNetwork) RoundTrip(r *http.Request) (*http.Response, error) {
+	n.t.Errorf("network request: %s", r.URL)
+	return nil, errors.New("blocked")
+}
+
+var advisoryOS = inventory.OS{Family: "linux", ID: "debian", Version: "13", Codename: "trixie", Arch: "amd64"}
+
+// fakeHost points lafke host at a Debian root and an empty cache, with no network.
+func fakeHost(t *testing.T) advisory.Store {
+	t.Helper()
+	isolateHome(t)
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	t.Setenv("LocalAppData", cache)
+	root := t.TempDir()
+	for name, body := range map[string]string{
+		"etc/os-release":            "ID=debian\nVERSION_ID=\"13\"\nVERSION_CODENAME=trixie\n",
+		"proc/sys/kernel/osrelease": "6.12.57+deb13-amd64\n",
+		"var/lib/dpkg/status":       "Package: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.5.1-1\n",
+	} {
+		p := filepath.Join(root, filepath.FromSlash(name))
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	t.Cleanup(cli.SetHostEnv(system.Env{GOOS: "linux", GOARCH: "amd64", Root: root}))
+	transport := http.DefaultTransport
+	http.DefaultTransport = noNetwork{t}
+	t.Cleanup(func() { http.DefaultTransport = transport })
+	dir, err := advisory.DefaultDir()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return advisory.Store{Dir: dir}
+}
+
+func saveAdvisories(t *testing.T, store advisory.Store) {
+	t.Helper()
+	now := time.Now().UTC()
+	for _, id := range advisory.Plan(advisoryOS) {
+		d := advisory.Dataset{ID: id, URL: "https://example.test/" + id, FetchedAt: now}
+		switch id {
+		case "kev":
+			d.KEV = []string{"CVE-2025-0001"}
+		case "epss":
+			d.EPSS = map[string]float64{"CVE-2026-0001": 0.2}
+		case "nvd":
+			d.Scores = map[string]advisory.Score{"CVE-2026-0001": {CVSS: 7.5}}
+		case "eol":
+			d.Cycles = map[string][]advisory.Cycle{"debian": {{Cycle: "13", EOL: "2030-06-30"}}}
+		default:
+			d.Records = []advisory.Record{{Package: "example", ID: "CVE-2025-0002", Status: advisory.Fixed, Fixed: "1.0.0"}}
+		}
+		if id == "debian:trixie" {
+			d.Records = []advisory.Record{{Package: "openssl", ID: "CVE-2026-0001", Status: advisory.Fixed, Fixed: "3.5.1-2", Severity: "high"}}
+		}
+		if err := store.Save(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func TestHostReportsVulnerability(t *testing.T) {
+	saveAdvisories(t, fakeHost(t))
+
+	out, err := runCLIErr(t, "host", "--offline", "--vulnerabilities", "--format", "json")
+	if err == nil || !strings.Contains(err.Error(), "findings at or above high: 1") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	raw := runCLI(t, "host", "--offline", "--vulnerabilities", "--format", "json", "--no-fail")
+	if err := schemas.Validate("host-report.schema.json", raw); err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	var report finding.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Scan == nil || report.Scan.Status == "failed" || len(report.Scan.Data) == 0 {
+		t.Fatalf("scan = %+v", report.Scan)
+	}
+
+	ranked := runCLI(t, "host", "--prioritize", "--format", "json", "--no-fail")
+	if err := schemas.Validate("priority-report.schema.json", ranked); err != nil {
+		t.Fatalf("%v\n%s", err, ranked)
+	}
+	for format, want := range map[string]string{
+		"text": "host scan ", "markdown": "Host scan ", "sarif": `"executionSuccessful": true`,
+		"junit": "known-vulnerability:CVE-2026-0001",
+	} {
+		if got := string(runCLI(t, "host", "--format", format, "--no-fail")); !strings.Contains(got, want) {
+			t.Errorf("%s output lacks %q:\n%s", format, want, got)
+		}
+	}
+}
+
+// Without data, a scan must fail loudly instead of reading as clean.
+func TestHostWithoutDatabaseIsIncomplete(t *testing.T) {
+	store := fakeHost(t)
+	for _, damaged := range []bool{false, true} {
+		if damaged {
+			saveAdvisories(t, store)
+			paths, err := filepath.Glob(filepath.Join(store.Dir, "*.json.gz"))
+			if err != nil || len(paths) == 0 {
+				t.Fatal("no datasets", err)
+			}
+			for _, p := range paths {
+				if err := os.WriteFile(p, []byte("not gzip"), 0o600); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		for _, format := range []string{"json", "sarif"} {
+			out, err := runCLIErr(t, "host", "--vulnerabilities", "--no-fail", "--format", format)
+			if err == nil || !strings.Contains(err.Error(), "host scan incomplete") {
+				t.Fatalf("damaged=%v err = %v", damaged, err)
+			}
+			if !strings.Contains(out, "host:scan-incomplete") {
+				t.Fatalf("damaged=%v output:\n%s", damaged, out)
+			}
+		}
+	}
+}
+
+func TestHostDB(t *testing.T) {
+	store := fakeHost(t)
+	if _, err := runCLIErr(t, "host", "db", "update", "--offline"); err == nil || !strings.Contains(err.Error(), "offline") {
+		t.Fatalf("err = %v", err)
+	}
+	saveAdvisories(t, store)
+	if got := string(runCLI(t, "host", "db", "status")); !strings.Contains(got, "debian:trixie") || !strings.Contains(got, "1 entries") {
+		t.Fatalf("status:\n%s", got)
+	}
+	runCLI(t, "host", "db", "clear")
+	if got := store.List(); len(got) != 0 {
+		t.Fatalf("after clear: %v", got)
+	}
+}
+
+func TestSecurityScansHostOnlyWhenAsked(t *testing.T) {
+	saveAdvisories(t, fakeHost(t))
+	dir := t.TempDir()
+	plain := runCLI(t, "security", dir, "--offline", "--no-fail", "--format", "json")
+	if strings.Contains(string(plain), `"scan"`) || strings.Contains(string(plain), "host:") {
+		t.Fatalf("security scanned the host without --host:\n%s", plain)
+	}
+	with := runCLI(t, "security", dir, "--host", "--offline", "--no-fail", "--format", "json")
+	if err := schemas.Validate("security-report.schema.json", with); err != nil {
+		t.Fatalf("%v\n%s", err, with)
+	}
+	for _, want := range []string{`"scan"`, "known-vulnerability:CVE-2026-0001"} {
+		if !strings.Contains(string(with), want) {
+			t.Fatalf("lacks %s:\n%s", want, with)
+		}
+	}
+}
