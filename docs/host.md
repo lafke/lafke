@@ -1,0 +1,189 @@
+# Host scanning
+
+`lafke host` checks the machine it runs on: installed software against security
+advisories, and a set of security settings. It does not need `lafke-engine`.
+
+```sh
+lafke host db update            # download advisories (the only step that uses the network)
+lafke host                      # vulnerabilities and settings
+lafke host --vulnerabilities
+lafke host --misconfigurations
+lafke host --offline --format json
+lafke host --format sarif --fail-on critical
+lafke host --prioritize
+lafke security . --host         # add the machine to a project report
+```
+
+`lafke security` scans the machine only with `--host`.
+
+## Privacy and safety
+
+| Behavior | Detail |
+|---|---|
+| Network during a scan | None, with or without `--offline`. |
+| Network during `db update` | Downloads of public feeds. Which ones follows from the operating system. No installed package name, version or host name is sent. |
+| Writes | Only the advisory database, in the user cache under `lafke/host-db`. |
+| Privileges | None required, none requested. What cannot be read is reported as not checked. |
+| Changes | No package is installed, updated or removed, and no setting is changed. |
+| Programs run | Version commands of installed tools and read-only system queries, with a reduced environment that carries no secrets. |
+| Other machines | Never contacted or scanned. |
+
+Reports list installed software and security settings. Treat them as sensitive before
+you share or upload them.
+
+## Reading a report
+
+| Finding | Meaning |
+|---|---|
+| `known-vulnerability:<id>` | An advisory applies to an installed version. `advisory` holds the ids, versions, CVSS, EPSS, KEV, evidence, source and data date. |
+| `host:undetermined:<id>` | The vendor has not decided whether the version is affected. |
+| `host:config:<name>` | A risky setting. This is not a CVE. |
+| `host:end-of-life` | The release is no longer supported. |
+| `host:security-update-missing` | A newer macOS security release exists. |
+| `host:database-stale` | The data is more than 7 days old. |
+| `host:unchecked` | A part that is not supported. It says nothing about safety. |
+| `host:scan-incomplete` | A check that should have run could not, for example without data. The result is unknown. |
+
+The report's `scan.status` is `complete`, `partial` (something is unsupported) or
+`failed` (something could not be checked). Do not read a report without findings as
+clean unless the status is `complete`. JSON reports follow
+[`host-report.schema.json`](../schemas/host-report.schema.json).
+
+| Exit status | Meaning |
+|---|---|
+| 0 | No unaccepted finding at or above `--fail-on` (default `high`). Parts may be unchecked. |
+| 1 | Findings at or above `--fail-on`. `--no-fail` turns this off. |
+| 2 | An operational error, or a `host:scan-incomplete` finding. `--no-fail` does not turn this off. |
+
+To accept a finding, pass an exceptions file with `--exceptions`. `lafke host` does
+not look for one by itself. Entries match the finding id and subject, such as
+`known-vulnerability:CVE-2026-0001` and `host:deb:openssl`.
+
+`--prioritize` orders findings by severity, KEV listing, EPSS and fix availability, in
+text or JSON. It does not know whether vulnerable code is reachable.
+
+## What is checked
+
+### Operating system packages
+
+| System | Inventory | Advisories | Notes |
+|---|---|---|---|
+| Debian | dpkg | Debian security tracker | Releases the tracker still lists. It no longer lists bullseye. |
+| Ubuntu | dpkg | Ubuntu CVEs in OSV | Includes fixes published only for Ubuntu Pro. |
+| Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones. |
+| AlmaLinux, Rocky Linux | rpm | Their errata in OSV | Lists fixed vulnerabilities only. |
+| Arch Linux | pacman | Arch security tracker | |
+| RHEL, Fedora, openSUSE, SUSE, others | rpm or none | None | Packages are listed and reported as not checked. |
+| Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 12 months. |
+| macOS | Homebrew, applications | Apple security releases (opt-in) | Operating system only. Releases of the last 18 months. |
+
+- Only the running kernel is evaluated. A container runs its host's kernel, so there
+  the kernel is not checked.
+- Packages from third-party repositories are not matched against distribution
+  advisories. Without apt indexes (`/var/lib/apt/lists`), which many container images
+  remove, they cannot be told apart and the report says so.
+
+### Developer tools and runtimes
+
+Node.js, npm, pnpm, Yarn, Bun, Deno, Python, Go, Rust, Java, Ruby, PHP, .NET, Git,
+OpenSSH, OpenSSL, Docker, GitHub CLI, kubectl and Terraform are listed when found on
+`PATH` or in common version manager directories.
+
+| Installed from | Matched against |
+|---|---|
+| The system package manager | The distribution's advisories |
+| Upstream or a version manager: Node.js, npm, pnpm, Yarn, Bun, Deno, Go, .NET runtimes | Upstream advisories |
+| Upstream or a version manager: everything else in the list | Nothing. Reported as not checked. |
+
+Homebrew packages, macOS applications and Windows applications are not matched.
+Project dependencies are not part of a host scan; use `lafke audit`.
+
+### Settings
+
+| Check | Linux | macOS | Windows |
+|---|---|---|---|
+| Firewall | ufw, firewalld | Application firewall | Firewall profiles |
+| Disk encryption | dm-crypt | FileVault | BitLocker |
+| Security updates | apt unattended-upgrades, pending reboot | Software Update settings | Windows Update settings |
+| Platform protections | | SIP, Gatekeeper | UAC, Remote Desktop |
+| SSH server settings | yes | when Remote Login is on | when OpenSSH Server is configured |
+| SSH key and system file permissions | yes | yes | no |
+| Listening services, Docker API | yes | listening services | listening services |
+
+A listening port is listed as information, not as a vulnerability. Some checks need
+rights the user does not have; they are reported as not checked.
+
+## The advisory database
+
+```sh
+lafke host db update                      # the feeds for this system
+lafke host db update --source kev         # one feed
+lafke host db status
+lafke host db clear
+```
+
+`db update` refuses to run in offline mode. A feed that fails keeps its previous copy.
+Lafke downloads each feed directly from its publisher and does not redistribute it.
+
+| Feed | Used for | Terms |
+|---|---|---|
+| [Debian security tracker](https://security-tracker.debian.org/tracker/) | Debian | No data license stated that we have confirmed. |
+| Ubuntu entries in [OSV](https://osv.dev) | Ubuntu | CC BY-SA 4.0 |
+| [Alpine secdb](https://secdb.alpinelinux.org/) | Alpine | CC BY-SA 4.0 |
+| AlmaLinux errata in OSV | AlmaLinux | MIT |
+| Rocky Linux errata in OSV | Rocky Linux | Not confirmed. |
+| [Arch security tracker](https://security.archlinux.org/) | Arch Linux | No data license stated that we have confirmed. |
+| [MSRC CVRF API](https://api.msrc.microsoft.com/) | Windows | Microsoft's terms; not reviewed. |
+| [Apple security releases](https://support.apple.com/en-us/100100) | macOS | See below. |
+| [Node.js security-wg](https://github.com/nodejs/security-wg) | Node.js | MIT |
+| [Go vulnerability database](https://vuln.go.dev) | Go | CC BY 4.0 |
+| OSV queries for fixed tool names | npm, pnpm, Yarn, Bun, Deno | Per the original source of each record. |
+| [.NET release metadata](https://github.com/dotnet/core) | .NET | MIT |
+| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Exploited vulnerabilities | CC0 |
+| [FIRST EPSS](https://www.first.org/epss/) | Exploitation probability | Free to use; attribution requested. |
+| [NVD](https://nvd.nist.gov/) | CVSS scores only | Notice below. |
+| [endoflife.date](https://endoflife.date/) | Support dates | MIT |
+
+This product uses data from the NVD but is not endorsed or certified by the NVD. EPSS
+scores are from [FIRST](https://www.first.org/epss/).
+
+### Apple
+
+Apple publishes its security content only as web pages, and its
+[website terms of use](https://www.apple.com/legal/internet-services/terms/site.html)
+restrict automated access. Lafke therefore downloads them only when you ask:
+
+```sh
+lafke host db update --source apple
+```
+
+Decide whether your use is permitted before you run it. Without this data, the macOS
+vulnerability check is reported as incomplete and exits with status 2.
+
+## Accuracy
+
+`scripts/hosteval` holds labelled cases, each with the vendor page it was written
+from, and a comparison with the Debian security tracker:
+
+```sh
+go run ./scripts/hosteval
+go run ./scripts/hosteval -db "${XDG_CACHE_HOME:-$HOME/.cache}/lafke/host-db"
+lafke host --vulnerabilities --format json --no-fail --output host.json
+curl -o tracker.json https://security-tracker.debian.org/tracker/data/json
+go run ./scripts/hosteval -report host.json -tracker tracker.json
+```
+
+Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs:
+
+| Measurement | Result |
+|---|---|
+| Cases against their own records | 39 cases: TP 16, FP 0, TN 20, FN 0, unknown 3 |
+| Cases against downloaded data | 37 measured (2 skipped): TP 16, FP 0, TN 19, FN 0, unknown 2 |
+| Debian tracker comparison, kernel excluded | 14466 pairs: TP 894, FP 0, TN 13562, FN 0, unknown 10 |
+| Vulnerability scan, 599 components | about 5 s wall time, 143 MiB peak |
+
+These numbers show that the matching agrees with the vendor data on these inputs. They
+do not measure how complete the vendor data is. Ubuntu, Alpine, AlmaLinux, Arch,
+Windows, Go and Node.js are covered by the cases only; Rocky Linux, macOS, .NET and
+the npm-based tools are not in them. Nothing was measured on a real macOS or Windows
+machine, and no comparison with another scanner was made.

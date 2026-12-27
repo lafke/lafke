@@ -148,6 +148,13 @@ Only npm, PyPI, Cargo, Go, NuGet and RubyGems packages are looked up. `--offline
 sent: it counts toward an `info` finding, `scorecard-unchecked`, that says how many packages have no
 score. Nothing is written to `lafke.lock`.
 
+## Host scanning
+
+`lafke host` and `lafke security --host` read installed software and settings and
+match them on the machine. The scan uses no network and sends nothing. Only
+`lafke host db update` downloads public advisory feeds; the requests carry no
+installed package name, version or host name. See [host scanning](host.md).
+
 ## Local cache
 
 Responses from OSV, the registries, the exploitation feeds and deps.dev are kept for one hour in your user cache

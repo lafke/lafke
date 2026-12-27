@@ -10,6 +10,7 @@ never uploaded.
 - **Source code**: `sast` finds vulnerabilities, secrets and unsafe infrastructure settings.
 - **One report**: `security` combines all of the above; output as text, JSON, SARIF, JUnit
   or Markdown.
+- **Host**: `host` checks this machine's installed software and security settings.
 
 ## Install
 
@@ -60,6 +61,8 @@ lafke verify .               # fail when the lock drifts
 lafke audit .                # dependency vulnerabilities by severity
 lafke sast .                 # find vulnerabilities in your source
 lafke security . --format sarif
+lafke host db update         # download advisories for this machine
+lafke host                   # vulnerable software and risky settings
 ```
 
 Run `lafke --help` for all commands, and `--offline` to skip remote lookups.
@@ -148,12 +151,13 @@ lafke uninstall
 ```
 
 This removes the `lafke` executable, the `lafke-engine` next to it, the engines
-downloaded by `lafke engine install` and the response cache. `--dry-run` lists what would go, `--yes` skips the prompt, `--keep-cache`
+downloaded by `lafke engine install`, the response cache and the host advisory database. `--dry-run` lists what would go, `--yes` skips the prompt, `--keep-cache`
 keeps the cache. Project files such as `lafke.lock` are never touched.
 
 ## Documentation
 
 - [Trust model](docs/trust-model.md) and [threat model](docs/threat-model.md)
+- [Host scanning](docs/host.md): what `lafke host` checks and does not check
 - [Lockfile format](docs/lockfile.md) and [specification](docs/specification.md)
 - [Privacy](docs/privacy.md): what leaves your machine, and what does not
 - [Enterprise](docs/enterprise.md)
