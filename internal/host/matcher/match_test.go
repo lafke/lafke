@@ -1,0 +1,262 @@
+package matcher_test
+
+import (
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/lafke/lafke/internal/finding"
+	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/inventory"
+	"github.com/lafke/lafke/internal/host/matcher"
+)
+
+var now = time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
+
+func loader(err map[string]error, sets ...advisory.Dataset) matcher.Loader {
+	return func(id string) (advisory.Dataset, error) {
+		if e := err[id]; e != nil {
+			return advisory.Dataset{}, e
+		}
+		for _, d := range sets {
+			if d.ID == id {
+				return d, nil
+			}
+		}
+		return advisory.Dataset{}, advisory.ErrMissing
+	}
+}
+
+func set(id string, records ...advisory.Record) advisory.Dataset {
+	return advisory.Dataset{ID: id, URL: "https://example.test/" + id, FetchedAt: now.Add(-time.Hour), Records: records}
+}
+
+func deb(name, version, source string) inventory.Component {
+	return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "deb", Name: name, Version: version, Source: source, SourceVersion: version, Evidence: "dpkg"}
+}
+
+var debian = inventory.OS{Family: "linux", ID: "debian", Version: "13", Codename: "trixie", Arch: "amd64"}
+
+func keys(r matcher.Result) []string {
+	var out []string
+	for _, f := range r.Findings {
+		out = append(out, f.ID+" "+f.Subject)
+	}
+	slices.Sort(out)
+	return out
+}
+
+func get(t *testing.T, r matcher.Result, id string) finding.Finding {
+	t.Helper()
+	i := slices.IndexFunc(r.Findings, func(f finding.Finding) bool { return f.ID == id })
+	if i < 0 {
+		t.Fatalf("no %s in %v", id, keys(r))
+	}
+	return r.Findings[i]
+}
+
+func checkStatus(r matcher.Result, name string) []string {
+	var out []string
+	for _, c := range r.Checks {
+		if c.Name == name {
+			out = append(out, c.Status+": "+c.Detail)
+		}
+	}
+	return out
+}
+
+func TestPackagesDeduplicateAndRate(t *testing.T) {
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{
+		deb("openssl", "3.5.1-1", "openssl"), deb("libssl3t64", "3.5.1-1", "openssl"),
+		deb("curl", "8.14.1-2+deb13u2", "curl"),
+		{Kind: inventory.KindPackage, Ecosystem: "deb", Name: "docker-ce", Version: "1", Foreign: true},
+	}}
+	r := matcher.Match(inv, loader(nil,
+		set("debian:trixie",
+			advisory.Record{Package: "openssl", ID: "CVE-1", Status: advisory.Fixed, Fixed: "3.5.1-2"},
+			advisory.Record{Package: "openssl", ID: "CVE-1", Status: advisory.Fixed, Fixed: "3.5.1-2"},
+			advisory.Record{Package: "openssl", ID: "CVE-2", Status: advisory.Open, Severity: "negligible"},
+			advisory.Record{Package: "openssl", ID: "CVE-3", Status: advisory.Unknown},
+			// Fixed by a backport: the version number is older than upstream's fix.
+			advisory.Record{Package: "curl", ID: "CVE-4", Status: advisory.Fixed, Fixed: "8.14.1-2+deb13u2"},
+			advisory.Record{Package: "docker-ce", ID: "CVE-5", Status: advisory.Open},
+		),
+		advisory.Dataset{ID: "kev", FetchedAt: now, KEV: []string{"CVE-1"}},
+		advisory.Dataset{ID: "epss", FetchedAt: now, EPSS: map[string]float64{"CVE-1": 0.4}},
+		advisory.Dataset{ID: "nvd", FetchedAt: now, Scores: map[string]advisory.Score{"CVE-1": {CVSS: 9.8}, "CVE-2": {CVSS: 9.8}}},
+	), now)
+	want := []string{
+		"host:undetermined:CVE-3 host:deb:openssl@3.5.1-1",
+		"known-vulnerability:CVE-1 host:deb:openssl@3.5.1-1",
+		"known-vulnerability:CVE-2 host:deb:openssl@3.5.1-1",
+	}
+	if got := keys(r); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
+	}
+	one := get(t, r, "known-vulnerability:CVE-1")
+	a := one.Advisory
+	if one.Severity != finding.SeverityCritical || a.Fixed != "3.5.1-2" || a.Affected != "< 3.5.1-2" || a.KEV == nil || !*a.KEV || *a.EPSS != 0.4 || a.CVSS != 9.8 {
+		t.Fatalf("%+v %+v", one, a)
+	}
+	if !strings.Contains(one.Detail, "exploited in the wild") || !strings.Contains(a.Evidence, "openssl, libssl3t64") {
+		t.Fatalf("%s | %s", one.Detail, a.Evidence)
+	}
+	// The vendor's rating beats the CVSS score.
+	if two := get(t, r, "known-vulnerability:CVE-2"); two.Severity != finding.SeverityInfo || two.Advisory.Status != advisory.Open || *two.Advisory.KEV {
+		t.Fatalf("%+v %+v", two, two.Advisory)
+	}
+	if got := checkStatus(r, "vulnerabilities:unmatched"); len(got) != 1 || !strings.Contains(got[0], "docker-ce") {
+		t.Fatalf("a foreign package is unchecked, not clean: %v", got)
+	}
+}
+
+func TestOnlyTheRunningKernelIsEvaluated(t *testing.T) {
+	image := func(version string, running bool) inventory.Component {
+		c := deb("linux-image-"+version, version, "linux")
+		c.Running = running
+		return c
+	}
+	data := loader(nil, set("debian:trixie", advisory.Record{Package: "linux", ID: "CVE-1", Status: advisory.Fixed, Fixed: "6.12.57-1"}))
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{
+		image("6.12.48-1", true), image("6.12.57-1", false), deb("linux-libc-dev", "6.12.48-1", "linux"),
+	}}
+	r := matcher.Match(inv, data, now)
+	if got := keys(r); !slices.Equal(got, []string{"known-vulnerability:CVE-1 host:deb:linux@6.12.48-1"}) {
+		t.Fatalf("got %v", got)
+	}
+	if !strings.Contains(r.Findings[0].Remediation, "Reboot") {
+		t.Fatalf("remediation: %s", r.Findings[0].Remediation)
+	}
+	container := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("linux-libc-dev", "6.12.48-1", "linux")}}
+	container.OS.Container = true
+	r = matcher.Match(container, data, now)
+	if len(r.Findings) != 0 || len(checkStatus(r, "vulnerabilities:kernel")) != 1 {
+		t.Fatalf("%v %v", keys(r), r.Checks)
+	}
+}
+
+func TestToolsVersionsAndAliases(t *testing.T) {
+	tool := func(name, version, origin string) inventory.Component {
+		return inventory.Component{Kind: inventory.KindTool, Ecosystem: "tool", Name: name, Version: version, Origin: origin, Evidence: "--version"}
+	}
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{
+		tool("node", "22.1.0", "manual"), tool("node", "24.22.1", "version-manager:mise"),
+		tool("node", "20.0.0", "system:nodejs"), tool("go", "1.27.0-rc.1", "manual"), tool("pnpm", "10.0.0", "manual"),
+		tool("python", "3.8.20", "manual"),
+	}}
+	r := matcher.Match(inv, loader(nil,
+		set("nodejs",
+			advisory.Record{Package: "node", ID: "CVE-1", Status: advisory.Fixed, Introduced: "22.0.0", Fixed: "22.23.4"},
+			advisory.Record{Package: "node", ID: "CVE-1", Status: advisory.Fixed, Introduced: "24.0.0", Fixed: "24.22.1"},
+		),
+		set("go",
+			advisory.Record{Package: "stdlib", ID: "CVE-2", Status: advisory.Fixed, Fixed: "1.26.12"},
+			advisory.Record{Package: "stdlib", ID: "CVE-2", Status: advisory.Fixed, Introduced: "1.27.0-0", Fixed: "1.27.5"},
+		),
+		set("npm-tools",
+			advisory.Record{Package: "pnpm", ID: "CVE-3", Aliases: []string{"GHSA-a"}, Status: advisory.Fixed, Fixed: "10.27.0"},
+			advisory.Record{Package: "pnpm", ID: "GHSA-a", Status: advisory.Fixed, Fixed: "10.28.0"},
+		),
+		advisory.Dataset{ID: "eol", FetchedAt: now, Cycles: map[string][]advisory.Cycle{
+			"python": {{Cycle: "3.8", EOL: "2024-10-07"}}, "nodejs": {{Cycle: "22", EOL: "2027-04-30"}},
+			"debian": {{Cycle: "13", EOL: "2030-06-30"}},
+		}},
+	), now)
+	want := []string{
+		"host:end-of-life host:tool:python@3.8.20",
+		"known-vulnerability:CVE-1 host:tool:node@22.1.0",
+		"known-vulnerability:CVE-2 host:tool:go@1.27.0-rc.1",
+		"known-vulnerability:CVE-3 host:tool:pnpm@10.0.0",
+	}
+	if got := keys(r); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
+	}
+	if a := get(t, r, "known-vulnerability:CVE-3").Advisory; !slices.Equal(a.IDs, []string{"CVE-3", "GHSA-a"}) || a.Fixed != "10.27.0" {
+		t.Fatalf("%+v", a)
+	}
+	if got := checkStatus(r, "vulnerabilities:unmatched"); len(got) != 1 || !strings.Contains(got[0], "python 3.8.20") {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestMissingDamagedAndStaleData(t *testing.T) {
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("a", "1", "a")}}
+	for err, want := range map[error]string{advisory.ErrMissing: "failed: not downloaded", advisory.ErrCorrupt: "failed: damaged"} {
+		r := matcher.Match(inv, loader(map[string]error{"debian:trixie": err}), now)
+		if got := checkStatus(r, "data:debian:trixie"); len(got) != 1 || !strings.HasPrefix(got[0], want) {
+			t.Fatalf("%v: %v", err, got)
+		}
+	}
+	old := set("debian:trixie", advisory.Record{Package: "a", ID: "CVE-1", Status: advisory.Open})
+	old.FetchedAt = now.Add(-30 * 24 * time.Hour)
+	r := matcher.Match(inv, loader(nil, old), now)
+	if get(t, r, "host:database-stale").Subject != "host:data:debian:trixie" {
+		t.Fatal(keys(r))
+	}
+	if got := checkStatus(r, "data:kev"); len(got) != 1 || !strings.HasPrefix(got[0], "unchecked") {
+		t.Fatalf("missing enrichment is unchecked: %v", got)
+	}
+	if get(t, r, "known-vulnerability:CVE-1").Advisory.KEV != nil {
+		t.Fatal("without the catalog, KEV status is unknown, not false")
+	}
+	fedora := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "fedora"}, Components: inv.Components}
+	if got := checkStatus(matcher.Match(fedora, loader(nil), now), "vulnerabilities:system-packages"); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestWindowsCumulativeUpdates(t *testing.T) {
+	const product = "windows 11 version 24h2 for x64-based systems"
+	os := inventory.OS{Family: "windows", ID: "windows", Version: "24H2", Build: "10.0.26100.6899", Variant: "Client", Arch: "amd64"}
+	if got := matcher.WindowsProduct(os); got != product {
+		t.Fatalf("product %q", got)
+	}
+	server := inventory.OS{Family: "windows", Build: "10.0.26100.1", Variant: "Server Core", Arch: "amd64"}
+	if got := matcher.WindowsProduct(server); got != "windows server 2025 (server core installation)" {
+		t.Fatalf("server %q", got)
+	}
+	rec := func(id, fixed string) advisory.Record {
+		return advisory.Record{Package: product, ID: id, Status: advisory.Fixed, Fixed: fixed}
+	}
+	data := loader(nil, set("msrc",
+		rec("CVE-older", "10.0.26100.6000"), // delivered by an earlier KB: superseded, installed
+		rec("CVE-current", "10.0.26100.6899"),
+		rec("CVE-newer", "10.0.26100.7000"),
+		rec("CVE-hotpatch", "10.0.26100.6850"), rec("CVE-hotpatch", "10.0.26100.6950"),
+		rec("CVE-other-line", "10.0.26200.9999"),
+	))
+	r := matcher.Match(inventory.Inventory{OS: os}, data, now)
+	if got := keys(r); !slices.Equal(got, []string{"known-vulnerability:CVE-newer host:windows:" + product + "@10.0.26100.6899"}) {
+		t.Fatalf("got %v", got)
+	}
+	short := os
+	short.Build = "10.0.26100"
+	if got := checkStatus(matcher.Match(inventory.Inventory{OS: short}, data, now), "vulnerabilities:os"); len(got) != 1 || !strings.HasPrefix(got[0], "failed") {
+		t.Fatalf("%v", got)
+	}
+	unknown := os
+	unknown.Version = "99H9"
+	if got := checkStatus(matcher.Match(inventory.Inventory{OS: unknown}, data, now), "vulnerabilities:os"); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+}
+
+func TestMacOS(t *testing.T) {
+	d := set("apple",
+		advisory.Record{Package: "macos", ID: "CVE-1", Status: advisory.Fixed, Introduced: "26.0", Fixed: "26.7"},
+		advisory.Record{Package: "macos", ID: "CVE-2", Status: advisory.Fixed, Introduced: "15.0", Fixed: "15.7"},
+		advisory.Record{Package: "macos", ID: "CVE-3", Status: advisory.Fixed, Introduced: "26.0", Fixed: "26.2"},
+	)
+	d.Releases = []advisory.Release{{Version: "26.7.1", Date: "2026-12-21"}, {Version: "26.7", Date: "2026-12-01"}, {Version: "15.7", Date: "2026-12-01"}}
+	inv := inventory.Inventory{OS: inventory.OS{Family: "darwin", ID: "macos", Version: "26.2", Arch: "arm64"}}
+	r := matcher.Match(inv, loader(nil, d), now)
+	want := []string{"host:security-update-missing host:macos:macos@26.2", "known-vulnerability:CVE-1 host:macos:macos@26.2"}
+	if got := keys(r); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
+	}
+	inv.OS.Version = "14.0"
+	if got := checkStatus(matcher.Match(inv, loader(nil, d), now), "vulnerabilities:os"); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+}

@@ -1,0 +1,523 @@
+// Package matcher decides which advisories apply to installed software. It performs no
+// I/O of its own: it reads an inventory and the datasets it is given.
+package matcher
+
+import (
+	"cmp"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/lafke/lafke/internal/finding"
+	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/inventory"
+	"github.com/lafke/lafke/internal/osv"
+)
+
+// StaleAfter is the age at which downloaded data is reported as out of date.
+const StaleAfter = 7 * 24 * time.Hour
+
+// Loader reads a downloaded dataset.
+type Loader func(id string) (advisory.Dataset, error)
+
+// Data describes a dataset a scan read.
+type Data struct {
+	ID        string `json:"id"`
+	URL       string `json:"url"`
+	FetchedAt string `json:"fetchedAt"`
+	Coverage  string `json:"coverage,omitempty"`
+}
+
+// Result is what matching concluded and what it could not.
+type Result struct {
+	Findings []finding.Finding
+	Checks   []inventory.Check
+	Data     []Data
+}
+
+type matcher struct {
+	inv      inventory.Inventory
+	load     Loader
+	now      time.Time
+	loaded   map[string]*advisory.Dataset
+	indexes  map[string]map[string][]advisory.Record
+	out      Result
+	unmapped map[string][]string // reason to component names
+}
+
+// Match evaluates the operating system and every component.
+func Match(inv inventory.Inventory, load Loader, now time.Time) Result {
+	m := &matcher{inv: inv, load: load, now: now, loaded: map[string]*advisory.Dataset{},
+		indexes: map[string]map[string][]advisory.Record{}, unmapped: map[string][]string{}}
+	m.packages()
+	m.tools()
+	m.platform()
+	m.endOfLife()
+	m.enrich()
+	m.summarize()
+	return m.out
+}
+
+func (m *matcher) check(name, status, detail string) {
+	m.out.Checks = append(m.out.Checks, inventory.Check{Name: name, Status: status, Detail: detail})
+}
+
+func (m *matcher) skip(reason, component string) {
+	if !slices.Contains(m.unmapped[reason], component) {
+		m.unmapped[reason] = append(m.unmapped[reason], component)
+	}
+}
+
+// dataset loads a source once. A required one that cannot be read fails the scan.
+func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
+	if d, ok := m.loaded[id]; ok {
+		return d
+	}
+	d, err := m.load(id)
+	if err != nil {
+		m.loaded[id] = nil
+		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update"
+		if errors.Is(err, advisory.ErrCorrupt) {
+			status, detail = inventory.StatusFailed, "damaged; run lafke host db update"
+		} else if !errors.Is(err, advisory.ErrMissing) {
+			status, detail = inventory.StatusFailed, "cannot be read"
+		} else if required {
+			status = inventory.StatusFailed
+		}
+		m.check("data:"+id, status, detail)
+		return nil
+	}
+	m.loaded[id] = &d
+	for _, gap := range d.Gaps {
+		m.check("data:"+id, inventory.StatusUnchecked, gap)
+	}
+	m.out.Data = append(m.out.Data, Data{ID: id, URL: d.URL, FetchedAt: d.FetchedAt.UTC().Format(time.RFC3339), Coverage: d.Window})
+	if age := m.now.Sub(d.FetchedAt); age > StaleAfter {
+		m.out.Findings = append(m.out.Findings, finding.Finding{
+			ID: "host:database-stale", Severity: finding.SeverityLow, Title: "Vulnerability data is out of date",
+			Detail:      fmt.Sprintf("%s was downloaded %d days ago; newer vulnerabilities are not evaluated", id, int(age.Hours()/24)),
+			Subject:     "host:data:" + id,
+			Remediation: "Run lafke host db update.",
+		})
+	}
+	return &d
+}
+
+func (m *matcher) records(id, pkg string) []advisory.Record {
+	index, ok := m.indexes[id]
+	if !ok {
+		index = map[string][]advisory.Record{}
+		for _, r := range m.loaded[id].Records {
+			index[r.Package] = append(index[r.Package], r)
+		}
+		m.indexes[id] = index
+	}
+	return index[pkg]
+}
+
+// target is one thing to evaluate against one package of one dataset.
+type target struct {
+	dataset, pkg, ecosystem string
+	version                 string
+	name, subject           string
+	platform, arch          string
+	evidence                string
+	paths                   []string
+	// remedy says how to move to a fixed version.
+	remedy func(fixed string) string
+}
+
+// applies reports whether the version is inside the record's range.
+func applies(t target, r advisory.Record) (affected, ok bool) {
+	if r.Introduced != "" {
+		c, ok := Compare(t.ecosystem, t.version, r.Introduced)
+		if !ok {
+			return false, false
+		}
+		if c < 0 {
+			return false, true
+		}
+	}
+	if r.LastAffected != "" {
+		c, ok := Compare(t.ecosystem, t.version, r.LastAffected)
+		if !ok {
+			return false, false
+		}
+		if c > 0 {
+			return false, true
+		}
+	}
+	if r.Fixed != "" {
+		c, ok := Compare(t.ecosystem, t.version, r.Fixed)
+		return c < 0, ok
+	}
+	return true, true
+}
+
+// evaluate reports every vulnerability that applies to a target, once each however many
+// records and aliases describe it.
+func (m *matcher) evaluate(t target, records []advisory.Record) {
+	type vuln struct {
+		ids     []string
+		records []advisory.Record
+	}
+	var vulns []*vuln
+	byID := map[string]*vuln{}
+	unreadable := 0
+	for _, r := range records {
+		affected, ok := applies(t, r)
+		if !ok {
+			unreadable++
+			continue
+		}
+		if !affected {
+			continue
+		}
+		ids := append([]string{r.ID}, r.Aliases...)
+		var v *vuln
+		for _, id := range ids {
+			// An advisory for several CVEs is not the same vulnerability as each.
+			if found := byID[id]; found != nil && (id == r.ID || !strings.HasPrefix(id, "ALSA-") && !strings.HasPrefix(id, "RLSA-") && !strings.HasPrefix(id, "AVG-")) {
+				v = found
+				break
+			}
+		}
+		if v == nil {
+			v = &vuln{}
+			vulns = append(vulns, v)
+		}
+		v.records = append(v.records, r)
+		for _, id := range ids {
+			if !slices.Contains(v.ids, id) {
+				v.ids = append(v.ids, id)
+				byID[id] = v
+			}
+		}
+	}
+	if unreadable > 0 {
+		m.skip("a version could not be compared", t.name+" "+t.version)
+	}
+	for _, v := range vulns {
+		slices.SortStableFunc(v.ids, func(a, b string) int { return cmp.Compare(idRank(a), idRank(b)) })
+		m.report(t, v.ids, v.records)
+	}
+}
+
+func idRank(id string) int {
+	switch {
+	case strings.HasPrefix(id, "CVE-"):
+		return 0
+	case strings.HasPrefix(id, "GHSA-"):
+		return 1
+	}
+	return 2
+}
+
+var severityRank = map[string]int{"negligible": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
+
+func (m *matcher) report(t target, ids []string, records []advisory.Record) {
+	best := records[0]
+	adv := &finding.Advisory{
+		IDs: ids, Component: t.name, Installed: t.version, Platform: t.platform, Arch: t.arch,
+		Evidence: t.evidence, Source: m.loaded[t.dataset].URL, Paths: t.paths,
+		UpdatedAt: m.loaded[t.dataset].FetchedAt.UTC().Format(time.RFC3339),
+	}
+	note := ""
+	for _, r := range records {
+		// Several applicable ranges: the nearest fix is the one to move to.
+		if r.Fixed != "" {
+			if c, ok := Compare(t.ecosystem, r.Fixed, adv.Fixed); adv.Fixed == "" || ok && c < 0 {
+				adv.Fixed, best = r.Fixed, r
+			}
+		}
+		if severityRank[r.Severity] > severityRank[best.Severity] {
+			best.Severity = r.Severity
+		}
+		if r.CVSS > adv.CVSS {
+			adv.CVSS, adv.Vector = r.CVSS, r.Vector
+		}
+		note = cmp.Or(note, r.Note)
+	}
+	adv.Status = best.Status
+	if adv.Fixed != "" {
+		adv.Status = advisory.Fixed
+	}
+	var bounds []string
+	if best.Introduced != "" {
+		bounds = append(bounds, ">= "+best.Introduced)
+	}
+	switch {
+	case adv.Fixed != "":
+		bounds = append(bounds, "< "+adv.Fixed)
+	case best.LastAffected != "":
+		bounds = append(bounds, "<= "+best.LastAffected)
+	}
+	adv.Affected = strings.Join(bounds, ", ")
+
+	f := finding.Finding{
+		ID: "known-vulnerability:" + ids[0], Title: "Known vulnerability", Subject: t.subject,
+		Severity: finding.SeverityMedium, Advisory: adv,
+	}
+	// The vendor's rating wins; CVSS is used when it gives none.
+	rating := best.Severity
+	if rating == "" {
+		rating = osv.SeverityForScore(adv.CVSS)
+	}
+	if rating == "negligible" {
+		rating = "info"
+	}
+	if s, err := finding.ParseSeverity(rating); err == nil {
+		f.Severity = s
+	}
+	switch adv.Status {
+	case advisory.Fixed:
+		f.Detail = fmt.Sprintf("%s affects %s %s; fixed in %s", ids[0], t.name, t.version, adv.Fixed)
+		f.Remediation = t.remedy(adv.Fixed)
+	case advisory.Unknown:
+		f.ID, f.Title, f.Severity = "host:undetermined:"+ids[0], "Vulnerability applicability is undetermined", finding.SeverityInfo
+		f.Detail = fmt.Sprintf("the vendor has not determined whether %s affects %s %s", ids[0], t.name, t.version)
+	default:
+		f.Detail = fmt.Sprintf("%s affects %s %s; the vendor has released no fix", ids[0], t.name, t.version)
+		f.Remediation = "No fixed version is available. Remove the software or limit its exposure if the risk matters."
+	}
+	if note != "" {
+		f.Detail += " (" + note + ")"
+	}
+	m.out.Findings = append(m.out.Findings, f)
+}
+
+func platformName(o inventory.OS) string {
+	return strings.TrimSpace(o.ID + " " + cmp.Or(o.Codename, o.Version))
+}
+
+func (m *matcher) packages() {
+	var packages []inventory.Component
+	for _, c := range m.inv.Components {
+		if c.Kind == inventory.KindPackage && c.Ecosystem != "brew" && c.Ecosystem != "windows-app" {
+			packages = append(packages, c)
+		}
+	}
+	if len(packages) == 0 {
+		return
+	}
+	id := advisory.DistroDataset(m.inv.OS)
+	if id == "" {
+		m.check("vulnerabilities:system-packages", inventory.StatusUnchecked, "no advisory source for "+cmp.Or(m.inv.OS.ID, "this system"))
+		return
+	}
+	d := m.dataset(id, true)
+	if d == nil {
+		return
+	}
+
+	// Kernel sources are matched against the running image only: headers and old images
+	// share the source name but are not what runs.
+	kernels := map[string]bool{"linux": true}
+	running := false
+	for _, c := range packages {
+		if strings.HasPrefix(c.Name, "linux-image-") {
+			kernels[c.SourceName()] = true
+			running = running || c.Running
+		}
+	}
+	if !running {
+		why := "the running kernel is not an installed package"
+		if m.inv.OS.Container {
+			why = "a container runs the host's kernel"
+		}
+		m.check("vulnerabilities:kernel", inventory.StatusUnchecked, why)
+	}
+
+	// One source package builds many binaries; report it once.
+	type group struct {
+		c        inventory.Component
+		binaries []string
+	}
+	var order []string
+	groups := map[string]*group{}
+	for _, c := range packages {
+		if c.Foreign {
+			m.skip("installed from a third-party repository", c.Name)
+			continue
+		}
+		if kernels[c.SourceName()] && !c.Running {
+			continue
+		}
+		key := c.SourceName() + "@" + c.Upstream()
+		if groups[key] == nil {
+			groups[key] = &group{c: c}
+			order = append(order, key)
+		}
+		groups[key].binaries = append(groups[key].binaries, c.Name)
+	}
+	for _, key := range order {
+		g := groups[key]
+		c := g.c
+		t := target{
+			dataset: id, pkg: c.SourceName(), ecosystem: c.Ecosystem, version: c.Upstream(), name: c.SourceName(),
+			subject: "host:" + c.Ecosystem + ":" + key, platform: platformName(m.inv.OS), arch: c.Arch,
+			evidence: fmt.Sprintf("%s: %s", c.Evidence, strings.Join(g.binaries, ", ")),
+		}
+		t.remedy = func(fixed string) string {
+			if kernels[c.SourceName()] && m.installedKernel(packages, c, fixed) {
+				return "A fixed kernel is already installed. Reboot to run it."
+			}
+			return fmt.Sprintf("Update %s to %s or later with the system package manager.", c.SourceName(), fixed)
+		}
+		m.evaluate(t, m.records(id, c.SourceName()))
+	}
+}
+
+func (m *matcher) installedKernel(packages []inventory.Component, running inventory.Component, fixed string) bool {
+	return slices.ContainsFunc(packages, func(c inventory.Component) bool {
+		if c.Running || c.SourceName() != running.SourceName() || !strings.HasPrefix(c.Name, "linux-image-") {
+			return false
+		}
+		order, ok := Compare(c.Ecosystem, c.Upstream(), fixed)
+		return ok && order >= 0
+	})
+}
+
+// sources maps a tool to the dataset and package its upstream advisories are under.
+func sources(c inventory.Component) (dataset string, packages []string) {
+	switch c.Name {
+	case "node":
+		return "nodejs", []string{"node"}
+	case "go":
+		return "go", []string{"stdlib", "toolchain"}
+	case "npm", "pnpm", "bun", "deno":
+		return "npm-tools", []string{c.Name}
+	case "yarn":
+		if strings.HasPrefix(c.Version, "1.") || strings.HasPrefix(c.Version, "0.") {
+			return "npm-tools", []string{"yarn"}
+		}
+		return "npm-tools", []string{"@yarnpkg/cli"}
+	case "dotnet-runtime", "aspnetcore-runtime":
+		return "dotnet", []string{c.Name}
+	}
+	return "", nil
+}
+
+// SystemOrigin starts the origin of a tool that a distribution package provides.
+const SystemOrigin = "system:"
+
+func (m *matcher) tools() {
+	for _, c := range m.inv.Components {
+		if c.Kind != inventory.KindTool {
+			if c.Ecosystem == "brew" || c.Ecosystem == "windows-app" || c.Ecosystem == "macos-app" {
+				m.skip("no advisory source for "+c.Ecosystem+" software", c.Name)
+			}
+			continue
+		}
+		// The distribution backports fixes without changing the upstream version, so its
+		// packages are judged by its advisories only.
+		if strings.HasPrefix(c.Origin, SystemOrigin) {
+			continue
+		}
+		id, pkgs := sources(c)
+		if id == "" {
+			m.skip("no advisory source for this upstream install", c.Name+" "+c.Version)
+			continue
+		}
+		if m.dataset(id, true) == nil {
+			continue
+		}
+		var records []advisory.Record
+		for _, p := range pkgs {
+			records = append(records, m.records(id, p)...)
+		}
+		name := c.Name
+		m.evaluate(target{
+			dataset: id, ecosystem: "tool", version: c.Version, name: name, arch: c.Arch,
+			subject: "host:tool:" + name + "@" + c.Version, platform: m.inv.OS.ID,
+			evidence: fmt.Sprintf("%s (%s)", c.Evidence, c.Origin), paths: c.Paths,
+			remedy: func(fixed string) string {
+				return fmt.Sprintf("Update %s to %s or later, or remove this installation.", name, fixed)
+			},
+		}, records)
+	}
+}
+
+// enrich adds exploitation signals and NVD scores, which change nothing about what applies.
+func (m *matcher) enrich() {
+	found := slices.ContainsFunc(m.out.Findings, func(f finding.Finding) bool { return f.Advisory != nil })
+	if !found {
+		return
+	}
+	kev, epss, nvd := m.dataset("kev", false), m.dataset("epss", false), m.dataset("nvd", false)
+	listed := map[string]bool{}
+	if kev != nil {
+		for _, id := range kev.KEV {
+			listed[id] = true
+		}
+	}
+	for i := range m.out.Findings {
+		f := &m.out.Findings[i]
+		a := f.Advisory
+		if a == nil {
+			continue
+		}
+		if kev != nil {
+			a.KEV = new(false)
+		}
+		for _, id := range a.IDs {
+			if listed[id] {
+				*a.KEV = true
+			}
+			if epss != nil {
+				if score, ok := epss.EPSS[id]; ok && (a.EPSS == nil || score > *a.EPSS) {
+					a.EPSS = new(score)
+				}
+			}
+			if nvd != nil && a.CVSS == 0 {
+				if s, ok := nvd.Scores[id]; ok {
+					a.CVSS, a.Vector = s.CVSS, s.Vector
+					// Only an unrated finding takes its severity from NVD.
+					if !m.vendorRated(*f) {
+						if sev, err := finding.ParseSeverity(osv.SeverityForScore(s.CVSS)); err == nil {
+							f.Severity = sev
+						}
+					}
+				}
+			}
+		}
+		if a.KEV != nil && *a.KEV {
+			f.Detail += "; listed by CISA as exploited in the wild"
+		}
+	}
+}
+
+func (m *matcher) vendorRated(f finding.Finding) bool {
+	if a := f.Advisory; a != nil && f.Severity == finding.SeverityMedium {
+		for _, d := range m.loaded {
+			if d == nil || d.URL != a.Source {
+				continue
+			}
+			return slices.ContainsFunc(d.Records, func(r advisory.Record) bool { return r.Severity != "" && r.ID == a.IDs[0] })
+		}
+	}
+	return f.Severity != finding.SeverityMedium
+}
+
+func (m *matcher) summarize() {
+	reasons := make([]string, 0, len(m.unmapped))
+	for r := range m.unmapped {
+		reasons = append(reasons, r)
+	}
+	slices.Sort(reasons)
+	for _, reason := range reasons {
+		names := m.unmapped[reason]
+		slices.Sort(names)
+		shown := names
+		if len(shown) > 20 {
+			shown = shown[:20]
+		}
+		detail := fmt.Sprintf("%s: %d not evaluated: %s", reason, len(names), strings.Join(shown, ", "))
+		if len(names) > len(shown) {
+			detail += ", ..."
+		}
+		m.check("vulnerabilities:unmatched", inventory.StatusUnchecked, detail)
+	}
+}

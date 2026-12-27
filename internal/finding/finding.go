@@ -45,9 +45,35 @@ type Finding struct {
 	Location *Location `json:"location,omitempty"`
 	Trace    []Step    `json:"trace,omitempty"`
 
+	// Advisory is set by host findings: what was matched and on what evidence.
+	Advisory *Advisory `json:"advisory,omitempty"`
+
 	// Suppressed is set when the finding has been accepted. Suppressed findings stay in
 	// the report but do not count toward severity totals or --fail-on.
 	Suppressed *Suppression `json:"suppressed,omitempty"`
+}
+
+// Advisory is the structured evidence behind a vulnerability in installed software.
+type Advisory struct {
+	// IDs are the CVE, GHSA and vendor identifiers of the one vulnerability.
+	IDs       []string `json:"ids"`
+	Component string   `json:"component"`
+	Installed string   `json:"installed"`
+	Affected  string   `json:"affected,omitempty"`
+	Fixed     string   `json:"fixed,omitempty"`
+	// Status is fixed (a fixed version exists), open (no fix yet) or unknown.
+	Status   string   `json:"status"`
+	Platform string   `json:"platform,omitempty"`
+	Arch     string   `json:"arch,omitempty"`
+	CVSS     float64  `json:"cvss,omitempty"`
+	Vector   string   `json:"cvssVector,omitempty"`
+	EPSS     *float64 `json:"epss,omitempty"`
+	// KEV is nil when the CISA catalog was not available, so unlisted and unchecked differ.
+	KEV       *bool    `json:"kev,omitempty"`
+	Evidence  string   `json:"evidence"`
+	Source    string   `json:"source"`
+	UpdatedAt string   `json:"databaseUpdatedAt"`
+	Paths     []string `json:"paths,omitempty"`
 }
 
 // Location is a position in a source file. File is relative to the scanned directory
