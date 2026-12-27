@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -76,6 +77,9 @@ func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error
 				}
 				d.Records = append(d.Records, rec)
 			}
+		}
+		if len(d.Records) == 0 {
+			return fmt.Errorf("the tracker lists nothing for %s; Debian removes releases it no longer supports", codename)
 		}
 		return nil
 	})

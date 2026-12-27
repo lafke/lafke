@@ -358,3 +358,12 @@ func TestMicrosoftIsAskedForJSON(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
+
+// Debian drops releases it no longer supports from the tracker.
+func TestDebianReleaseMissingFromTheTracker(t *testing.T) {
+	body := `{"openssl":{"CVE-1":{"releases":{"trixie":{"status":"open"}}}}}`
+	_, err := fetcher(&feeds{bodies: map[string]string{"https://security-tracker.debian.org/tracker/data/json": body}}).Fetch(context.Background(), "debian:bullseye", nil)
+	if err == nil || !strings.Contains(err.Error(), "no longer supports") {
+		t.Fatalf("err = %v", err)
+	}
+}
