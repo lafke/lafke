@@ -178,3 +178,27 @@ func TestSecurityScansHostOnlyWhenAsked(t *testing.T) {
 		}
 	}
 }
+
+// Apple's pages are fetched only when named.
+func TestHostDBUpdateLeavesOptInSourcesOut(t *testing.T) {
+	fakeHost(t)
+	t.Cleanup(cli.SetHostEnv(system.Env{GOOS: "darwin", GOARCH: "arm64", Root: t.TempDir()}))
+	var asked []string
+	t.Cleanup(cli.SetHostTransport(roundTrip(func(r *http.Request) (*http.Response, error) {
+		asked = append(asked, r.URL.Host)
+		return nil, errors.New("blocked")
+	})))
+	out, err := runCLIErr(t, "host", "db", "update")
+	if err == nil || !strings.Contains(out, "apple            skipped") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+	for _, host := range asked {
+		if strings.HasSuffix(host, "apple.com") {
+			t.Fatalf("asked %s", host)
+		}
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }

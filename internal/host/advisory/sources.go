@@ -25,6 +25,11 @@ func Plan(o inventory.OS) []string {
 	return append(ids, "nodejs", "go", "npm-tools", "dotnet", "eol", "kev", "epss", "nvd")
 }
 
+// OptIn reports a source that is downloaded only when asked for by name. Apple's
+// website terms restrict automated access, and its advisories are only published as
+// pages on that site.
+func OptIn(id string) bool { return id == "apple" }
+
 // DistroDataset is the vendor dataset for a Linux distribution, or "" when lafke has
 // no source for it.
 func DistroDataset(o inventory.OS) string {

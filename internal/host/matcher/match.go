@@ -71,6 +71,9 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	if err != nil {
 		m.loaded[id] = nil
 		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update"
+		if advisory.OptIn(id) {
+			detail = "not downloaded; it is opt-in: lafke host db update --source " + id
+		}
 		if errors.Is(err, advisory.ErrCorrupt) {
 			status, detail = inventory.StatusFailed, "damaged; run lafke host db update"
 		} else if !errors.Is(err, advisory.ErrMissing) {

@@ -175,11 +175,17 @@ name, such as debian:trixie, ubuntu:24.04, msrc or kev.`,
 			if err != nil {
 				return opErr(err)
 			}
+			out := cmd.OutOrStdout()
 			ids := sources
 			if len(ids) == 0 {
-				ids = advisory.Plan(collector.Platform(hostEnv()))
+				for _, id := range advisory.Plan(collector.Platform(hostEnv())) {
+					if advisory.OptIn(id) {
+						fmt.Fprintf(out, "%-16s skipped: download it with --source %s after reading the terms in docs/host.md\n", id, id)
+						continue
+					}
+					ids = append(ids, id)
+				}
 			}
-			out := cmd.OutOrStdout()
 			failed := 0
 			advisory.Update(cmd.Context(), hostFetcher(), store, ids, func(r advisory.Result) {
 				if r.Err != nil {
