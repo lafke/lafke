@@ -19,6 +19,7 @@ func Collect(ctx context.Context, env system.Env) inventory.Inventory {
 	default:
 		inv.Record("os", inventory.StatusUnchecked, "operating system inventory is not supported on "+env.GOOS)
 	}
+	Tools(ctx, env, &inv)
 	inv.Normalize()
 	return inv
 }

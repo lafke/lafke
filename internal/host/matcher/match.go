@@ -400,9 +400,6 @@ func sources(c inventory.Component) (dataset string, packages []string) {
 	return "", nil
 }
 
-// SystemOrigin starts the origin of a tool that a distribution package provides.
-const SystemOrigin = "system:"
-
 func (m *matcher) tools() {
 	for _, c := range m.inv.Components {
 		if c.Kind != inventory.KindTool {
@@ -413,7 +410,7 @@ func (m *matcher) tools() {
 		}
 		// The distribution backports fixes without changing the upstream version, so its
 		// packages are judged by its advisories only.
-		if strings.HasPrefix(c.Origin, SystemOrigin) {
+		if strings.HasPrefix(c.Origin, inventory.SystemOrigin) {
 			continue
 		}
 		id, pkgs := sources(c)

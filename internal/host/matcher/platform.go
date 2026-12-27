@@ -184,7 +184,7 @@ func (m *matcher) endOfLife() {
 	}{"node": {"nodejs", 1}, "python": {"python", 2}, "go": {"go", 2}, "ruby": {"ruby", 2}, "php": {"php", 2}}
 	seen := map[string]bool{}
 	for _, c := range m.inv.Components {
-		if c.Kind != inventory.KindTool || strings.HasPrefix(c.Origin, SystemOrigin) {
+		if c.Kind != inventory.KindTool || strings.HasPrefix(c.Origin, inventory.SystemOrigin) {
 			continue
 		}
 		subject := "host:tool:" + c.Name + "@" + c.Version

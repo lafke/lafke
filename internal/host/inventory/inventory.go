@@ -14,6 +14,10 @@ const (
 	KindApplication = "application"
 )
 
+// SystemOrigin starts the origin of a tool that a distribution or the operating
+// system provides, whose advisories therefore decide what is fixed.
+const SystemOrigin = "system:"
+
 // Check states. Failed means a check that should have run could not, so the scan is
 // incomplete. Unchecked means lafke does not support it on this host. Neither may be
 // read as "nothing found".
