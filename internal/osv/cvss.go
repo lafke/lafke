@@ -89,3 +89,10 @@ func severityOf(score float64) string {
 	}
 	return ""
 }
+
+// CVSS3Score computes the base score of a CVSS v3.0 or v3.1 vector. ok is false for
+// any other version or a malformed vector.
+func CVSS3Score(vector string) (float64, bool) { return cvss3Score(vector) }
+
+// SeverityForScore is the severity name lafke gives a CVSS score, or "" for zero.
+func SeverityForScore(score float64) string { return severityOf(score) }

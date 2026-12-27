@@ -1,0 +1,83 @@
+// Package advisory downloads vulnerability data from vendors, keeps it on disk, and
+// reads it back. Updating and scanning are separate: only an update uses the network,
+// and nothing about the host is sent with it beyond which public feed is asked for.
+package advisory
+
+import "time"
+
+// Schema is bumped when a stored dataset can no longer be read by older code.
+const Schema = 1
+
+// Record statuses.
+const (
+	// Fixed: versions before Fixed are affected.
+	Fixed = "fixed"
+	// Open: affected and the vendor has released no fix.
+	Open = "open"
+	// Unknown: the vendor has not determined whether the package is affected.
+	Unknown = "unknown"
+)
+
+// Record says that versions of one package are affected by one vulnerability.
+type Record struct {
+	Package string   `json:"p"`
+	ID      string   `json:"id"`
+	Aliases []string `json:"al,omitempty"`
+	// Introduced is the first affected version; empty means every earlier one.
+	Introduced string `json:"in,omitempty"`
+	// Fixed is the first version that is not affected.
+	Fixed string `json:"fx,omitempty"`
+	// LastAffected is the newest affected version when no fixed version is named.
+	LastAffected string `json:"la,omitempty"`
+	Status       string `json:"st"`
+	// Severity is the vendor's own rating: critical, high, medium, low or
+	// negligible; empty when it gives none.
+	Severity string  `json:"sv,omitempty"`
+	CVSS     float64 `json:"cv,omitempty"`
+	Vector   string  `json:"vec,omitempty"`
+	Note     string  `json:"n,omitempty"`
+}
+
+// Score is a CVSS rating of a CVE from NVD, used only to rate a vulnerability another
+// source already reported, never to decide what is affected.
+type Score struct {
+	CVSS   float64 `json:"s"`
+	Vector string  `json:"v,omitempty"`
+}
+
+// Cycle is one release line of a product and the day its support ends.
+type Cycle struct {
+	Cycle    string `json:"cycle"`
+	Codename string `json:"codename,omitempty"`
+	// EOL is YYYY-MM-DD, or empty while no date is announced.
+	EOL string `json:"eol,omitempty"`
+}
+
+// Release is a vendor security release, listed even when it names no CVE.
+type Release struct {
+	Version string `json:"version"`
+	Date    string `json:"date,omitempty"`
+	URL     string `json:"url,omitempty"`
+}
+
+// Dataset is one downloaded source.
+type Dataset struct {
+	Schema    int       `json:"schema"`
+	ID        string    `json:"id"`
+	URL       string    `json:"url"`
+	FetchedAt time.Time `json:"fetchedAt"`
+	// Window says what the source does not cover, such as how far back it goes.
+	Window string `json:"window,omitempty"`
+
+	Records  []Record           `json:"records,omitempty"`
+	Scores   map[string]Score   `json:"scores,omitempty"`
+	EPSS     map[string]float64 `json:"epss,omitempty"`
+	KEV      []string           `json:"kev,omitempty"`
+	Cycles   map[string][]Cycle `json:"cycles,omitempty"`
+	Releases []Release          `json:"releases,omitempty"`
+}
+
+// Len is the number of entries, of whatever kind, the dataset holds.
+func (d Dataset) Len() int {
+	return len(d.Records) + len(d.Scores) + len(d.EPSS) + len(d.KEV) + len(d.Cycles) + len(d.Releases)
+}

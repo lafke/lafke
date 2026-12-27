@@ -1,0 +1,169 @@
+package advisory
+
+import (
+	"archive/zip"
+	"bytes"
+	"compress/gzip"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	maxDownload = 1 << 30
+	maxEntry    = 64 << 20
+	attempts    = 3
+)
+
+// Fetcher downloads from the vendors' public feeds.
+type Fetcher struct {
+	// HTTP is replaced in tests. Its redirects are restricted to the same host.
+	HTTP *http.Client
+	Now  func() time.Time
+	// RetryDelay is the pause before a second attempt.
+	RetryDelay time.Duration
+}
+
+func NewFetcher() *Fetcher {
+	return &Fetcher{
+		HTTP: &http.Client{Timeout: 15 * time.Minute, CheckRedirect: sameHost},
+		Now:  time.Now, RetryDelay: time.Second,
+	}
+}
+
+func sameHost(req *http.Request, via []*http.Request) error {
+	if len(via) >= 5 || req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
+		return fmt.Errorf("refusing redirect to %s", req.URL.Redacted())
+	}
+	return nil
+}
+
+// download saves a response to a temporary file, which the caller removes.
+func (f *Fetcher) download(ctx context.Context, method, url string, body []byte) (*os.File, error) {
+	var last error
+	for attempt := range attempts {
+		if attempt > 0 {
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(time.Duration(attempt) * f.RetryDelay):
+			}
+		}
+		file, retry, err := f.try(ctx, method, url, body)
+		if err == nil {
+			return file, nil
+		}
+		last = err
+		if !retry {
+			break
+		}
+	}
+	return nil, fmt.Errorf("download %s: %w", url, last)
+}
+
+func (f *Fetcher) try(ctx context.Context, method, url string, body []byte) (*os.File, bool, error) {
+	req, err := http.NewRequestWithContext(ctx, method, url, bytes.NewReader(body))
+	if err != nil {
+		return nil, false, err
+	}
+	req.Header.Set("User-Agent", "lafke")
+	req.Header.Set("Accept", "application/json, */*")
+	res, err := f.HTTP.Do(req)
+	if err != nil {
+		return nil, true, err
+	}
+	defer res.Body.Close()
+	if res.StatusCode != http.StatusOK {
+		return nil, res.StatusCode >= 500 || res.StatusCode == http.StatusTooManyRequests, fmt.Errorf("unexpected status %s", res.Status)
+	}
+	tmp, err := os.CreateTemp("", "lafke-feed-*")
+	if err != nil {
+		return nil, false, err
+	}
+	n, err := io.Copy(tmp, io.LimitReader(res.Body, maxDownload+1))
+	if err == nil && n > maxDownload {
+		err = errors.New("response too large")
+	}
+	if err == nil {
+		_, err = tmp.Seek(0, io.SeekStart)
+	}
+	if err != nil {
+		discard(tmp)
+		return nil, true, err
+	}
+	return tmp, false, nil
+}
+
+func discard(f *os.File) {
+	f.Close()
+	os.Remove(f.Name())
+}
+
+// reading downloads url and hands the body to read, decompressing a .gz file.
+func (f *Fetcher) reading(ctx context.Context, url string, read func(io.Reader) error) error {
+	file, err := f.download(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	defer discard(file)
+	var r io.Reader = file
+	if strings.HasSuffix(url, ".gz") {
+		zr, err := gzip.NewReader(file)
+		if err != nil {
+			return fmt.Errorf("%s: %w", url, err)
+		}
+		r = io.LimitReader(zr, maxDownload)
+	}
+	if err := read(r); err != nil {
+		return fmt.Errorf("%s: %w", url, err)
+	}
+	return nil
+}
+
+func (f *Fetcher) json(ctx context.Context, url string, into any) error {
+	return f.reading(ctx, url, func(r io.Reader) error { return json.NewDecoder(r).Decode(into) })
+}
+
+// zipped downloads a zip and calls read for every entry whose name keep accepts.
+func (f *Fetcher) zipped(ctx context.Context, url string, keep func(string) bool, read func([]byte) error) error {
+	file, err := f.download(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return err
+	}
+	defer discard(file)
+	info, err := file.Stat()
+	if err != nil {
+		return err
+	}
+	z, err := zip.NewReader(file, info.Size())
+	if err != nil {
+		return fmt.Errorf("%s: %w", url, err)
+	}
+	for _, entry := range z.File {
+		if !keep(entry.Name) {
+			continue
+		}
+		if err := ctx.Err(); err != nil {
+			return err
+		}
+		r, err := entry.Open()
+		if err != nil {
+			return fmt.Errorf("%s: %s: %w", url, entry.Name, err)
+		}
+		raw, err := io.ReadAll(io.LimitReader(r, maxEntry))
+		r.Close()
+		if err == nil {
+			err = read(raw)
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %s: %w", url, entry.Name, err)
+		}
+	}
+	return nil
+}
