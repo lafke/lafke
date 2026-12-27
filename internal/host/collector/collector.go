@@ -4,6 +4,7 @@ package collector
 
 import (
 	"context"
+	"fmt"
 
 	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/system"
@@ -16,10 +17,19 @@ func Collect(ctx context.Context, env system.Env) inventory.Inventory {
 	switch env.GOOS {
 	case "linux":
 		collectLinux(ctx, env, &inv)
+	case "darwin":
+		collectDarwin(ctx, env, &inv)
 	default:
 		inv.Record("os", inventory.StatusUnchecked, "operating system inventory is not supported on "+env.GOOS)
 	}
 	Tools(ctx, env, &inv)
 	inv.Normalize()
 	return inv
+}
+
+func plural(n int, noun string) string {
+	if n != 1 {
+		noun += "s"
+	}
+	return fmt.Sprintf("%d %s", n, noun)
 }
