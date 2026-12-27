@@ -195,7 +195,13 @@ func (f *Fetcher) apple(ctx context.Context, d *Dataset) error {
 			}
 			body, err := page(rel.URL)
 			if err != nil {
-				return err
+				// The release still counts as published; only its CVE list is unknown.
+				d.Gaps = append(d.Gaps, "the CVEs of macOS "+rel.Version+" could not be read")
+				if len(d.Gaps) > 3 {
+					return err
+				}
+				d.Releases = append(d.Releases, rel)
+				continue
 			}
 			major, _, _ := strings.Cut(rel.Version, ".")
 			ids := cveID.FindAllString(body, -1)

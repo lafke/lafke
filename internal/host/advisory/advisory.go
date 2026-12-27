@@ -68,6 +68,8 @@ type Dataset struct {
 	FetchedAt time.Time `json:"fetchedAt"`
 	// Window says what the source does not cover, such as how far back it goes.
 	Window string `json:"window,omitempty"`
+	// Gaps are parts of the source that could not be read this time.
+	Gaps []string `json:"gaps,omitempty"`
 
 	Records  []Record           `json:"records,omitempty"`
 	Scores   map[string]Score   `json:"scores,omitempty"`

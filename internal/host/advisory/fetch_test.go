@@ -333,3 +333,28 @@ func TestPlanAndList(t *testing.T) {
 		t.Fatalf("list: %v", got)
 	}
 }
+
+func TestAppleKeepsAReleaseWhosePageFails(t *testing.T) {
+	d := fetch(t, "apple", map[string]string{"https://support.apple.com/en-us/100100": `<table><tr><td><a href="https://support.apple.com/en-us/404">macOS Tahoe 26.7</a></td><td>Macs</td><td>1 Dec 2026</td></tr></table>`})
+	if len(d.Releases) != 1 || len(d.Gaps) != 1 {
+		t.Fatalf("the gap must be recorded: %+v %v", d.Releases, d.Gaps)
+	}
+}
+
+func TestMicrosoftIsAskedForJSON(t *testing.T) {
+	var accept string
+	f := advisory.NewFetcher()
+	f.RetryDelay = 0
+	f.HTTP = &http.Client{Transport: roundTrip(func(req *http.Request) (*http.Response, error) {
+		accept = req.Header.Get("Accept")
+		return nil, errors.New("offline")
+	})}
+	_, err := f.Fetch(context.Background(), "msrc", nil)
+	if err == nil || accept != "application/json" {
+		t.Fatalf("accept %q, %v", accept, err)
+	}
+}
+
+type roundTrip func(*http.Request) (*http.Response, error)
+
+func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }

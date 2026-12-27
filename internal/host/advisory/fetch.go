@@ -73,7 +73,12 @@ func (f *Fetcher) try(ctx context.Context, method, url string, body []byte) (*os
 		return nil, false, err
 	}
 	req.Header.Set("User-Agent", "lafke")
-	req.Header.Set("Accept", "application/json, */*")
+	// Microsoft answers with XML unless JSON is the only type asked for.
+	accept := "*/*"
+	if strings.HasPrefix(url, msrcPrefix) {
+		accept = "application/json"
+	}
+	req.Header.Set("Accept", accept)
 	res, err := f.HTTP.Do(req)
 	if err != nil {
 		return nil, true, err
