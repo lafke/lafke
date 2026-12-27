@@ -158,3 +158,15 @@ func TestUnreadableIsNotEmpty(t *testing.T) {
 		t.Fatalf("unsupported: %+v", none.Checks)
 	}
 }
+
+// With the apt indexes removed, as container images often do, origins are unknown.
+func TestDebianWithoutAptIndexes(t *testing.T) {
+	env := rootfs(t, "linux", map[string]string{
+		"etc/os-release":      debianRelease,
+		"var/lib/dpkg/status": "Package: gh\nStatus: install ok installed\nVersion: 2.0.0\n",
+	})
+	inv := collector.Collect(context.Background(), env)
+	if got := status(inv, "package-origins"); got != inventory.StatusUnchecked {
+		t.Fatalf("package-origins = %q", got)
+	}
+}

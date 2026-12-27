@@ -168,11 +168,15 @@ func kernelPackage(c *inventory.Component, o inventory.OS) {
 func foreignPackages(env system.Env, inv *inventory.Inventory) map[string]bool {
 	const dir = "/var/lib/apt/lists"
 	out := map[string]bool{}
+	// Without the indexes a vendor's package cannot be told from the distribution's.
+	const unknownOrigins = "apt has no package indexes, so packages from third-party repositories are matched as distribution packages"
 	entries, err := env.ReadDir(dir)
 	if err != nil {
+		inv.Record("package-origins", inventory.StatusUnchecked, unknownOrigins)
 		return out
 	}
 	var prefixes []string
+	releases := 0
 	for _, e := range entries {
 		name := e.Name()
 		prefix, ok := strings.CutSuffix(name, "InRelease")
@@ -186,6 +190,7 @@ func foreignPackages(env system.Env, inv *inventory.Inventory) map[string]bool {
 		if err != nil {
 			continue
 		}
+		releases++
 		origin := ""
 		for line := range strings.Lines(string(raw)) {
 			if v, ok := strings.CutPrefix(line, "Origin:"); ok {
@@ -196,6 +201,9 @@ func foreignPackages(env system.Env, inv *inventory.Inventory) map[string]bool {
 		if !strings.HasPrefix(origin, "debian") && !strings.HasPrefix(origin, "ubuntu") {
 			prefixes = append(prefixes, prefix)
 		}
+	}
+	if releases == 0 {
+		inv.Record("package-origins", inventory.StatusUnchecked, unknownOrigins)
 	}
 	unreadable := false
 	for _, e := range entries {
