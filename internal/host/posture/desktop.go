@@ -84,6 +84,10 @@ func (c *checker) darwin(ctx context.Context) {
 	}
 	slices.Sort(ports)
 	c.listening(slices.Compact(ports))
+	// macOS always ships sshd; its settings matter once Remote Login is on.
+	if slices.Contains(ports, 22) {
+		c.sshd("/etc/ssh/sshd_config")
+	}
 }
 
 func loopback(host string) bool {

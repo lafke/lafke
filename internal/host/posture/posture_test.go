@@ -135,7 +135,7 @@ func TestEncryptedRootAndUnknownFirewall(t *testing.T) {
 }
 
 func TestMacOS(t *testing.T) {
-	env := rootfs(t, "darwin", nil)
+	env := rootfs(t, "darwin", map[string]string{"etc/ssh/sshd_config": "PermitRootLogin yes\n"})
 	env.Exec = func(_ context.Context, name string, args ...string) ([]byte, error) {
 		switch filepath.Base(name) {
 		case "socketfilterfw":
@@ -155,7 +155,7 @@ func TestMacOS(t *testing.T) {
 		return nil, errors.New("no")
 	}
 	r := posture.Check(context.Background(), env, inventory.Inventory{})
-	want := []string{"automatic-updates medium", "firewall-disabled low", "listening-services info", "sip-disabled high"}
+	want := []string{"automatic-updates medium", "firewall-disabled low", "listening-services info", "sip-disabled high", "ssh-root-login high"}
 	if got := ids(r); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
 	}
