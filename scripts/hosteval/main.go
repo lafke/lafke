@@ -1,0 +1,193 @@
+// Command hosteval measures how accurately lafke host matches advisories.
+//
+// The labelled cases in cases.json were written from the vendor pages each one names.
+//
+//	go run ./scripts/hosteval                  # cases against the records they carry
+//	go run ./scripts/hosteval -db <dir>        # the same cases against a downloaded database
+//	go run ./scripts/hosteval -report host.json -tracker tracker.json
+//
+// The last form compares a lafke host report of this Debian system with an independent
+// reading of the Debian security tracker, ordering versions with dpkg.
+package main
+
+import (
+	_ "embed"
+	"encoding/json"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"runtime"
+	"strings"
+	"time"
+
+	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/inventory"
+	"github.com/lafke/lafke/internal/host/matcher"
+)
+
+//go:embed cases.json
+var casesJSON []byte
+
+type testCase struct {
+	Name       string                       `json:"name"`
+	Source     string                       `json:"source"`
+	OS         inventory.OS                 `json:"os"`
+	Components []inventory.Component        `json:"components"`
+	CVE        string                       `json:"cve"`
+	Want       string                       `json:"want"`
+	Data       map[string][]advisory.Record `json:"data"`
+}
+
+const (
+	vulnerable = "vulnerable"
+	fixed      = "fixed"
+	unknown    = "unknown"
+)
+
+func loadCases() ([]testCase, error) {
+	var cases []testCase
+	return cases, json.Unmarshal(casesJSON, &cases)
+}
+
+func main() {
+	db := flag.String("db", "", "match against this downloaded database instead of the cases' records")
+	report := flag.String("report", "", "a lafke host --format json report of this Debian system")
+	tracker := flag.String("tracker", "", "the Debian security tracker's JSON export")
+	flag.Parse()
+	var err error
+	if *report != "" || *tracker != "" {
+		err = differential(os.Stdout, *report, *tracker)
+	} else {
+		err = evaluate(os.Stdout, *db)
+	}
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "hosteval:", err)
+		os.Exit(1)
+	}
+}
+
+// score counts outcomes. An unknown answer is neither a hit nor a miss.
+type score struct {
+	tp, fp, tn, fn, unknown, total int
+	wrong                          []string
+}
+
+func (s *score) add(name, want, got string) {
+	s.total++
+	switch {
+	case got == unknown:
+		s.unknown++
+	case got == vulnerable && want == vulnerable:
+		s.tp++
+	case got == vulnerable:
+		s.fp++
+	case want == vulnerable:
+		s.fn++
+	default:
+		s.tn++
+	}
+	if got != want {
+		s.wrong = append(s.wrong, fmt.Sprintf("%s: want %s, got %s", name, want, got))
+	}
+}
+
+func ratio(a, b int) string {
+	if b == 0 {
+		return "n/a"
+	}
+	return fmt.Sprintf("%.4f", float64(a)/float64(b))
+}
+
+func (s score) print(w io.Writer) {
+	fmt.Fprintf(w, "total %d  TP %d  FP %d  TN %d  FN %d  unknown %d\n", s.total, s.tp, s.fp, s.tn, s.fn, s.unknown)
+	fmt.Fprintf(w, "precision %s  recall %s  F1 %s  unknown rate %s\n",
+		ratio(s.tp, s.tp+s.fp), ratio(s.tp, s.tp+s.fn), ratio(2*s.tp, 2*s.tp+s.fp+s.fn), ratio(s.unknown, s.total))
+	for _, line := range s.wrong {
+		fmt.Fprintln(w, "  mismatch", line)
+	}
+}
+
+// verdict matches one case and reduces the result to what it says about the case's CVE.
+func verdict(c testCase, load matcher.Loader, now time.Time) string {
+	r := matcher.Match(inventory.Inventory{OS: c.OS, Components: c.Components}, load, now)
+	for _, f := range r.Findings {
+		if f.ID == "known-vulnerability:"+c.CVE {
+			return vulnerable
+		}
+		if f.ID == "host:undetermined:"+c.CVE {
+			return unknown
+		}
+	}
+	for _, check := range r.Checks {
+		// Not finding a CVE means nothing when the component was not evaluated.
+		kernelOnly := check.Name == "vulnerabilities:kernel"
+		if check.Status == inventory.StatusFailed || strings.HasPrefix(check.Name, "vulnerabilities:") && !kernelOnly {
+			return unknown
+		}
+	}
+	return fixed
+}
+
+func evaluate(w io.Writer, db string) error {
+	cases, err := loadCases()
+	if err != nil {
+		return err
+	}
+	now := time.Now().UTC()
+	var result score
+	skipped := 0
+	start := time.Now()
+	cache := map[string]advisory.Dataset{}
+	for _, c := range cases {
+		load := func(id string) (advisory.Dataset, error) {
+			records, ok := c.Data[id]
+			if !ok {
+				return advisory.Dataset{}, advisory.ErrMissing
+			}
+			return advisory.Dataset{ID: id, FetchedAt: now, Records: records}, nil
+		}
+		if db != "" {
+			// A case about missing data says nothing about a real database, and one
+			// whose dataset was not downloaded cannot be measured.
+			if len(c.Data) == 0 {
+				skipped++
+				continue
+			}
+			missing := false
+			for id := range c.Data {
+				if _, ok := cache[id]; !ok {
+					d, err := (advisory.Store{Dir: db}).Load(id)
+					if err != nil {
+						missing = true
+						continue
+					}
+					cache[id] = d
+				}
+			}
+			if missing {
+				skipped++
+				continue
+			}
+			load = func(id string) (advisory.Dataset, error) {
+				if d, ok := cache[id]; ok {
+					return d, nil
+				}
+				return advisory.Dataset{}, advisory.ErrMissing
+			}
+		}
+		result.add(c.Name, c.Want, verdict(c, load, now))
+	}
+	result.print(w)
+	var mem runtime.MemStats
+	runtime.ReadMemStats(&mem)
+	fmt.Fprintf(w, "skipped %d  time %s  memory obtained from the system %d MiB\n",
+		skipped, time.Since(start).Round(time.Millisecond), mem.Sys>>20)
+	if len(result.wrong) > 0 {
+		return fmt.Errorf("%d cases differ from their label", len(result.wrong))
+	}
+	if result.total == 0 {
+		return fmt.Errorf("no case could be measured")
+	}
+	return nil
+}

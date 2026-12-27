@@ -1,0 +1,1435 @@
+[
+ {
+  "name": "debian openssh vulnerable",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.2p1-2+deb12u2",
+    "source": "openssh",
+    "sourceVersion": "1:9.2p1-2+deb12u2",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.2p1-2+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian openssh backported fix",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.2p1-2+deb12u3",
+    "source": "openssh",
+    "sourceVersion": "1:9.2p1-2+deb12u3",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.2p1-2+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian openssh later update",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.2p1-2+deb12u9",
+    "source": "openssh",
+    "sourceVersion": "1:9.2p1-2+deb12u9",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.2p1-2+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian openssh never affected",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "11",
+   "arch": "amd64",
+   "codename": "bullseye"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:8.4p1-5+deb11u1",
+    "source": "openssh",
+    "sourceVersion": "1:8.4p1-5+deb11u1",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "debian:bullseye": [
+    {
+     "p": "openssh",
+     "id": "CVE-2023-38408",
+     "st": "fixed",
+     "fx": "1:8.4p1-5+deb11u2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian glibc vulnerable",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2023-4911",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "libc6",
+    "version": "2.36-9+deb12u2",
+    "source": "glibc",
+    "sourceVersion": "2.36-9+deb12u2",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2023-4911",
+  "want": "vulnerable",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "glibc",
+     "id": "CVE-2023-4911",
+     "st": "fixed",
+     "fx": "2.36-9+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian glibc backported fix",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2023-4911",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "libc6",
+    "version": "2.36-9+deb12u3",
+    "source": "glibc",
+    "sourceVersion": "2.36-9+deb12u3",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2023-4911",
+  "want": "fixed",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "glibc",
+     "id": "CVE-2023-4911",
+     "st": "fixed",
+     "fx": "2.36-9+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian same name from a third-party repository",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.2p1-2+vendor1",
+    "source": "openssh",
+    "sourceVersion": "1:9.2p1-2+vendor1",
+    "evidence": "deb",
+    "foreign": true
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "unknown",
+  "data": {
+   "debian:bookworm": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.2p1-2+deb12u3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian package without its database",
+  "source": "https://security-tracker.debian.org/tracker/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "arch": "amd64",
+   "codename": "bookworm"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.2p1-2+deb12u2",
+    "source": "openssh",
+    "sourceVersion": "1:9.2p1-2+deb12u2",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "unknown",
+  "data": {}
+ },
+ {
+  "name": "ubuntu jammy openssh vulnerable",
+  "source": "https://ubuntu.com/security/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "22.04",
+   "arch": "amd64",
+   "codename": "jammy"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:8.9p1-3ubuntu0.9",
+    "source": "openssh",
+    "sourceVersion": "1:8.9p1-3ubuntu0.9",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "ubuntu:22.04": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:8.9p1-3ubuntu0.10"
+    }
+   ]
+  }
+ },
+ {
+  "name": "ubuntu jammy openssh fixed",
+  "source": "https://ubuntu.com/security/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "22.04",
+   "arch": "amd64",
+   "codename": "jammy"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:8.9p1-3ubuntu0.10",
+    "source": "openssh",
+    "sourceVersion": "1:8.9p1-3ubuntu0.10",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "ubuntu:22.04": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:8.9p1-3ubuntu0.10"
+    }
+   ]
+  }
+ },
+ {
+  "name": "ubuntu noble openssh vulnerable",
+  "source": "https://ubuntu.com/security/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "24.04",
+   "arch": "amd64",
+   "codename": "noble"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.6p1-3ubuntu13.2",
+    "source": "openssh",
+    "sourceVersion": "1:9.6p1-3ubuntu13.2",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "ubuntu:24.04": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.6p1-3ubuntu13.3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "ubuntu noble openssh fixed",
+  "source": "https://ubuntu.com/security/CVE-2024-6387",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "24.04",
+   "arch": "amd64",
+   "codename": "noble"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "openssh-server",
+    "version": "1:9.6p1-3ubuntu13.3",
+    "source": "openssh",
+    "sourceVersion": "1:9.6p1-3ubuntu13.3",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "ubuntu:24.04": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.6p1-3ubuntu13.3"
+    }
+   ]
+  }
+ },
+ {
+  "name": "ubuntu jammy glibc vulnerable",
+  "source": "https://ubuntu.com/security/CVE-2023-4911",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "22.04",
+   "arch": "amd64",
+   "codename": "jammy"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "libc6",
+    "version": "2.35-0ubuntu3.3",
+    "source": "glibc",
+    "sourceVersion": "2.35-0ubuntu3.3",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2023-4911",
+  "want": "vulnerable",
+  "data": {
+   "ubuntu:22.04": [
+    {
+     "p": "glibc",
+     "id": "CVE-2023-4911",
+     "st": "fixed",
+     "fx": "2.35-0ubuntu3.4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "ubuntu jammy glibc fixed",
+  "source": "https://ubuntu.com/security/CVE-2023-4911",
+  "os": {
+   "family": "linux",
+   "id": "ubuntu",
+   "version": "22.04",
+   "arch": "amd64",
+   "codename": "jammy"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "libc6",
+    "version": "2.35-0ubuntu3.4",
+    "source": "glibc",
+    "sourceVersion": "2.35-0ubuntu3.4",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2023-4911",
+  "want": "fixed",
+  "data": {
+   "ubuntu:22.04": [
+    {
+     "p": "glibc",
+     "id": "CVE-2023-4911",
+     "st": "fixed",
+     "fx": "2.35-0ubuntu3.4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "alpine openssl vulnerable",
+  "source": "https://secdb.alpinelinux.org/v3.20/main.json",
+  "os": {
+   "family": "linux",
+   "id": "alpine",
+   "version": "3.20.3",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "apk",
+    "name": "openssl",
+    "version": "3.3.1-r0",
+    "source": "openssl",
+    "sourceVersion": "3.3.1-r0",
+    "evidence": "apk"
+   }
+  ],
+  "cve": "CVE-2024-5535",
+  "want": "vulnerable",
+  "data": {
+   "alpine:v3.20": [
+    {
+     "p": "openssl",
+     "id": "CVE-2024-5535",
+     "st": "fixed",
+     "fx": "3.3.1-r1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "alpine openssl fixed",
+  "source": "https://secdb.alpinelinux.org/v3.20/main.json",
+  "os": {
+   "family": "linux",
+   "id": "alpine",
+   "version": "3.20.3",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "apk",
+    "name": "openssl",
+    "version": "3.3.1-r1",
+    "source": "openssl",
+    "sourceVersion": "3.3.1-r1",
+    "evidence": "apk"
+   }
+  ],
+  "cve": "CVE-2024-5535",
+  "want": "fixed",
+  "data": {
+   "alpine:v3.20": [
+    {
+     "p": "openssl",
+     "id": "CVE-2024-5535",
+     "st": "fixed",
+     "fx": "3.3.1-r1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "alpine openssh vulnerable",
+  "source": "https://secdb.alpinelinux.org/v3.20/main.json",
+  "os": {
+   "family": "linux",
+   "id": "alpine",
+   "version": "3.20.3",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "apk",
+    "name": "openssh",
+    "version": "9.7_p1-r3",
+    "source": "openssh",
+    "sourceVersion": "9.7_p1-r3",
+    "evidence": "apk"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "alpine:v3.20": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.7_p1-r4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "alpine openssh fixed",
+  "source": "https://secdb.alpinelinux.org/v3.20/main.json",
+  "os": {
+   "family": "linux",
+   "id": "alpine",
+   "version": "3.20.3",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "apk",
+    "name": "openssh",
+    "version": "9.7_p1-r4",
+    "source": "openssh",
+    "sourceVersion": "9.7_p1-r4",
+    "evidence": "apk"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "alpine:v3.20": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.7_p1-r4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "almalinux openssh vulnerable",
+  "source": "https://errata.almalinux.org/9/ALSA-2024-4312.html",
+  "os": {
+   "family": "linux",
+   "id": "almalinux",
+   "version": "9.4",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "8.7p1-38.el9",
+    "source": "openssh",
+    "sourceVersion": "8.7p1-38.el9",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "almalinux:9": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "8.7p1-38.el9_4.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "almalinux openssh fixed",
+  "source": "https://errata.almalinux.org/9/ALSA-2024-4312.html",
+  "os": {
+   "family": "linux",
+   "id": "almalinux",
+   "version": "9.4",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "8.7p1-38.el9_4.1",
+    "source": "openssh",
+    "sourceVersion": "8.7p1-38.el9_4.1",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "almalinux:9": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "8.7p1-38.el9_4.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "arch openssh vulnerable",
+  "source": "https://security.archlinux.org/AVG-2855",
+  "os": {
+   "family": "linux",
+   "id": "arch",
+   "version": "",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "alpm",
+    "name": "openssh",
+    "version": "9.7p1-2",
+    "source": "openssh",
+    "sourceVersion": "9.7p1-2",
+    "evidence": "alpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "arch": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.8p1-1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "arch openssh fixed",
+  "source": "https://security.archlinux.org/AVG-2855",
+  "os": {
+   "family": "linux",
+   "id": "arch",
+   "version": "",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "alpm",
+    "name": "openssh",
+    "version": "9.8p1-1",
+    "source": "openssh",
+    "sourceVersion": "9.8p1-1",
+    "evidence": "alpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "arch": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.8p1-1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go 1.21.10",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.21.10",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "vulnerable",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go 1.21.11",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.21.11",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "fixed",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go 1.22.0-rc.1",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.22.0-rc.1",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "vulnerable",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go 1.22.3",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.22.3",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "vulnerable",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go 1.22.4",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.22.4",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "fixed",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "go two versions, one vulnerable",
+  "source": "https://vuln.go.dev/ID/GO-2024-2887.json",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.22.4",
+    "origin": "manual",
+    "evidence": "binary"
+   },
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "go",
+    "version": "1.21.10",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-24790",
+  "want": "vulnerable",
+  "data": {
+   "go": [
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.21.11",
+     "in": "0"
+    },
+    {
+     "p": "stdlib",
+     "id": "CVE-2024-24790",
+     "st": "fixed",
+     "fx": "1.22.4",
+     "in": "1.22.0-0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "node 18.19.0",
+  "source": "https://nodejs.org/en/blog/vulnerability/february-2024-security-releases",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "node",
+    "version": "18.19.0",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "vulnerable",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "node 18.19.1",
+  "source": "https://nodejs.org/en/blog/vulnerability/february-2024-security-releases",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "node",
+    "version": "18.19.1",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "fixed",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "node 20.11.0",
+  "source": "https://nodejs.org/en/blog/vulnerability/february-2024-security-releases",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "node",
+    "version": "20.11.0",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "vulnerable",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "node 20.11.1",
+  "source": "https://nodejs.org/en/blog/vulnerability/february-2024-security-releases",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "node",
+    "version": "20.11.1",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "fixed",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "node 21.6.2",
+  "source": "https://nodejs.org/en/blog/vulnerability/february-2024-security-releases",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "tool",
+    "ecosystem": "tool",
+    "name": "node",
+    "version": "21.6.2",
+    "origin": "manual",
+    "evidence": "binary"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "fixed",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "debian package named node is not Node.js",
+  "source": "https://packages.debian.org/source/stable/node",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "13",
+   "arch": "amd64",
+   "codename": "trixie"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "deb",
+    "name": "node",
+    "version": "1.3.2-4",
+    "source": "node",
+    "sourceVersion": "1.3.2-4",
+    "evidence": "deb"
+   }
+  ],
+  "cve": "CVE-2024-22019",
+  "want": "fixed",
+  "data": {
+   "nodejs": [
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "18.19.1",
+     "in": "18.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "20.11.1",
+     "in": "20.0.0"
+    },
+    {
+     "p": "node",
+     "id": "CVE-2024-22019",
+     "st": "fixed",
+     "fx": "21.6.2",
+     "in": "21.0.0"
+    }
+   ],
+   "debian:trixie": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "1:9.8p1-1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "windows before the update",
+  "source": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov",
+  "os": {
+   "family": "windows",
+   "id": "windows",
+   "version": "24H2",
+   "arch": "amd64",
+   "build": "10.0.26100.9800"
+  },
+  "components": [],
+  "cve": "CVE-2026-105537",
+  "want": "vulnerable",
+  "data": {
+   "msrc": [
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9911"
+    },
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9974"
+    }
+   ]
+  }
+ },
+ {
+  "name": "windows hotpatch revision",
+  "source": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov",
+  "os": {
+   "family": "windows",
+   "id": "windows",
+   "version": "24H2",
+   "arch": "amd64",
+   "build": "10.0.26100.9911"
+  },
+  "components": [],
+  "cve": "CVE-2026-105537",
+  "want": "fixed",
+  "data": {
+   "msrc": [
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9911"
+    },
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9974"
+    }
+   ]
+  }
+ },
+ {
+  "name": "windows cumulative update",
+  "source": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov",
+  "os": {
+   "family": "windows",
+   "id": "windows",
+   "version": "24H2",
+   "arch": "amd64",
+   "build": "10.0.26100.9974"
+  },
+  "components": [],
+  "cve": "CVE-2026-105537",
+  "want": "fixed",
+  "data": {
+   "msrc": [
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9911"
+    },
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9974"
+    }
+   ]
+  }
+ },
+ {
+  "name": "windows later cumulative update",
+  "source": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov",
+  "os": {
+   "family": "windows",
+   "id": "windows",
+   "version": "24H2",
+   "arch": "amd64",
+   "build": "10.0.26100.9999"
+  },
+  "components": [],
+  "cve": "CVE-2026-105537",
+  "want": "fixed",
+  "data": {
+   "msrc": [
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9911"
+    },
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9974"
+    }
+   ]
+  }
+ },
+ {
+  "name": "windows revision unreadable",
+  "source": "https://api.msrc.microsoft.com/cvrf/v3.0/cvrf/2026-Nov",
+  "os": {
+   "family": "windows",
+   "id": "windows",
+   "version": "24H2",
+   "arch": "amd64",
+   "build": "10.0.26100"
+  },
+  "components": [],
+  "cve": "CVE-2026-105537",
+  "want": "unknown",
+  "data": {
+   "msrc": [
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9911"
+    },
+    {
+     "p": "windows 11 version 24h2 for x64-based systems",
+     "id": "CVE-2026-105537",
+     "st": "fixed",
+     "fx": "10.0.26100.9974"
+    }
+   ]
+  }
+ }
+]
