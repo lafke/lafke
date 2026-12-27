@@ -57,7 +57,7 @@ var ErrNotFound = exec.ErrNotFound
 // a toolchain or sending telemetry.
 var passed = []string{
 	"PATH", "HOME", "USERPROFILE", "HOMEDRIVE", "HOMEPATH", "SystemRoot", "SystemDrive", "ComSpec", "PATHEXT",
-	"APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TMPDIR", "TEMP", "TMP",
+	"PSModulePath", "APPDATA", "LOCALAPPDATA", "ProgramData", "ProgramFiles", "ProgramFiles(x86)", "TMPDIR", "TEMP", "TMP",
 	"JAVA_HOME", "RUSTUP_HOME", "CARGO_HOME", "MISE_DATA_DIR", "PYENV_ROOT", "NVM_DIR", "DOTNET_ROOT",
 }
 

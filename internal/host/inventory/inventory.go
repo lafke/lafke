@@ -12,6 +12,7 @@ const (
 	KindPackage     = "system-package"
 	KindTool        = "tool"
 	KindApplication = "application"
+	KindUpdate      = "installed-update"
 )
 
 // SystemOrigin starts the origin of a tool that a distribution or the operating

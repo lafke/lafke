@@ -295,7 +295,7 @@ func platformName(o inventory.OS) string {
 func (m *matcher) packages() {
 	var packages []inventory.Component
 	for _, c := range m.inv.Components {
-		if c.Kind == inventory.KindPackage && c.Ecosystem != "brew" && c.Ecosystem != "windows-app" {
+		if c.Kind == inventory.KindPackage && c.Ecosystem != "brew" {
 			packages = append(packages, c)
 		}
 	}

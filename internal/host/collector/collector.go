@@ -19,6 +19,8 @@ func Collect(ctx context.Context, env system.Env) inventory.Inventory {
 		collectLinux(ctx, env, &inv)
 	case "darwin":
 		collectDarwin(ctx, env, &inv)
+	case "windows":
+		collectWindows(ctx, env, &inv)
 	default:
 		inv.Record("os", inventory.StatusUnchecked, "operating system inventory is not supported on "+env.GOOS)
 	}
