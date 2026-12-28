@@ -7,6 +7,7 @@ import (
 	"maps"
 	"os"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/lafke/lafke/internal/host/advisory"
@@ -59,6 +60,12 @@ func independent(w io.Writer, path, db, tracker string, verbose bool) error {
 		}
 		component := inventory.Component{Kind: inventory.KindPackage, Ecosystem: c.Ecosystem, Name: c.Package,
 			Version: c.Version, Source: c.Package, SourceVersion: c.Version, Evidence: c.Ecosystem}
+		if c.Ecosystem == "rpm" {
+			component.BuildSource = c.Package
+		}
+		if strings.HasPrefix(c.Area, "lib ") {
+			component.Kind = inventory.KindLibrary
+		}
 		got := verdict(testCase{OS: c.OS, Components: []inventory.Component{component}, CVE: c.CVE}, matchLoad, now)
 		name := fmt.Sprintf("%s %s %s %s (%s)", c.OS.ID+" "+c.OS.Version, c.Package, c.CVE, c.Version, c.Basis)
 		if c.Want == unknown {

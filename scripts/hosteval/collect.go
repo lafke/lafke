@@ -326,20 +326,5 @@ func collect(path string) error {
 		}
 		all = append(all, cases...)
 	}
-	var b strings.Builder
-	b.WriteString("[\n")
-	for i, c := range all {
-		raw, err := json.Marshal(c)
-		if err != nil {
-			return err
-		}
-		b.Write(raw)
-		if i < len(all)-1 {
-			b.WriteByte(',')
-		}
-		b.WriteByte('\n')
-	}
-	b.WriteString("]\n")
-	fmt.Printf("%d cases\n", len(all))
-	return os.WriteFile(path, []byte(b.String()), 0o644)
+	return writeCases(path, all)
 }

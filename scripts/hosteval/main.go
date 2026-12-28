@@ -15,6 +15,10 @@
 //
 //	go run ./scripts/hosteval -independent scripts/hosteval/independent.json -db <dir> -tracker tracker.json
 //	go run ./scripts/hosteval -collect <file>    # collect anew
+//
+// heldout.json is a second set, described in heldout.go, measured the same way:
+//
+//	go run ./scripts/hosteval -independent scripts/hosteval/heldout.json -db <dir>
 package main
 
 import (
@@ -66,12 +70,15 @@ func main() {
 	tracker := flag.String("tracker", "", "the Debian security tracker's JSON export")
 	out := flag.String("collect", "", "write independent cases to this file, from the vendors' APIs and -tracker")
 	cases := flag.String("independent", "", "measure these independent cases against -db")
+	held := flag.String("collect-heldout", "", "write held-out cases to this file, from other publications")
 	verbose := flag.Bool("v", false, "list every independent case that differs")
 	flag.Parse()
 	var err error
 	switch {
 	case *out != "":
 		err = collect(*out)
+	case *held != "":
+		err = collectHeldOut(*held)
 	case *cases != "":
 		err = independent(os.Stdout, *cases, *db, *tracker, *verbose)
 	case *report != "" || *tracker != "":
