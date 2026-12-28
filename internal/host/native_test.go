@@ -63,39 +63,66 @@ func TestNativeHost(t *testing.T) {
 			errors.Is(c.err, context.DeadlineExceeded) || c.took >= 20*time.Second, c.err, program)
 	}
 	if runtime.GOOS == "windows" {
-		compare(t, calls)
+		probe(t, run)
 	}
 }
 
-// compare runs each PowerShell script again under other environments, to tell what
-// makes it slow.
-func compare(t *testing.T, calls []call) {
-	system32 := os.Getenv("SystemRoot") + `\System32\WindowsPowerShell\v1.0\Modules`
-	variants := []struct {
-		name string
-		set  map[string]string
-	}{
-		{"inherited", nil},
-		{"system modules only", map[string]string{"PSModulePath": system32}},
-		{"empty profile", map[string]string{"LOCALAPPDATA": t.TempDir(), "APPDATA": t.TempDir()}},
-		{"empty profile, system modules", map[string]string{"LOCALAPPDATA": t.TempDir(), "APPDATA": t.TempDir(), "PSModulePath": system32}},
+// probe times single statements with the environment lafke passes on and with the
+// whole one, and names the variables whose absence makes PowerShell slow.
+func probe(t *testing.T, run func(context.Context, string, ...string) ([]byte, error)) {
+	raw, err := run(context.Background(), "cmd.exe", "/c", "set")
+	if err != nil {
+		t.Fatal(err)
 	}
-	t.Logf("PSModulePath=%s", os.Getenv("PSModulePath"))
-	for i, c := range calls {
-		if !strings.HasPrefix(filepath.Base(c.name), "powershell") {
-			continue
-		}
-		for _, v := range variants {
-			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
-			cmd := exec.CommandContext(ctx, c.name, c.args...)
-			cmd.Env = os.Environ()
-			for k, value := range v.set {
-				cmd.Env = append(cmd.Env, k+"="+value)
-			}
-			start := time.Now()
-			out, err := cmd.Output()
-			cancel()
-			t.Logf("script %d, %-30s %8s %7d bytes err=%v", i, v.name, time.Since(start).Round(time.Millisecond), len(out), err)
+	var passed []string
+	has := map[string]bool{}
+	for line := range strings.Lines(string(raw)) {
+		if line = strings.TrimRight(line, "\r\n"); strings.Contains(line, "=") {
+			passed = append(passed, line)
+			k, _, _ := strings.Cut(line, "=")
+			has[strings.ToUpper(k)] = true
 		}
 	}
+	took := func(environ []string, script string) time.Duration {
+		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
+		cmd.Env = environ
+		start := time.Now()
+		_ = cmd.Run()
+		return time.Since(start).Round(time.Millisecond)
+	}
+	for _, script := range []string{
+		"exit",
+		"$v=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'",
+		"@{a=1} | ConvertTo-Json",
+		"Get-HotFix | Out-Null",
+		"Get-NetFirewallProfile -PolicyStore ActiveStore | Out-Null",
+		"Get-BitLockerVolume -MountPoint $env:SystemDrive | Out-Null",
+	} {
+		t.Logf("probe passed %8s whole %8s  %s", took(passed, script), took(os.Environ(), script), script)
+	}
+	var missing []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "" && !has[strings.ToUpper(k)] {
+			missing = append(missing, kv)
+		}
+	}
+	const script = "@{a=1} | ConvertTo-Json"
+	slow := took(passed, script)
+	all := took(append(slices.Clone(passed), missing...), script)
+	t.Logf("passed %s, passed and missing %s (%d missing)", slow, all, len(missing))
+	if slow < 5*time.Second || all > slow/2 {
+		return
+	}
+	for len(missing) > 1 {
+		half := missing[:len(missing)/2]
+		if took(append(slices.Clone(passed), half...), script) < slow/2 {
+			missing = half
+		} else {
+			missing = missing[len(half):]
+		}
+	}
+	name, _, _ := strings.Cut(missing[0], "=")
+	t.Logf("the variable that matters: %s (with it alone: %s)", name, took(append(slices.Clone(passed), missing[0]), script))
 }
