@@ -24,8 +24,10 @@ var now = time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
 // feeds answers each URL with a fixed body; anything else is a 404.
 type feeds struct {
 	bodies map[string]string
-	asked  []string
-	sent   []string
+	// built is the Last-Modified header of each answer, when set.
+	built string
+	asked []string
+	sent  []string
 }
 
 func (f *feeds) RoundTrip(req *http.Request) (*http.Response, error) {
@@ -39,7 +41,11 @@ func (f *feeds) RoundTrip(req *http.Request) (*http.Response, error) {
 	if !ok {
 		status = http.StatusNotFound
 	}
-	return &http.Response{StatusCode: status, Status: http.StatusText(status), Body: io.NopCloser(strings.NewReader(body)), Header: http.Header{}, Request: req}, nil
+	header := http.Header{}
+	if f.built != "" {
+		header.Set("Last-Modified", f.built)
+	}
+	return &http.Response{StatusCode: status, Status: http.StatusText(status), Body: io.NopCloser(strings.NewReader(body)), Header: header, Request: req}, nil
 }
 
 func fetcher(f *feeds) *advisory.Fetcher {
@@ -170,7 +176,7 @@ func TestEverySourceHasAPolicy(t *testing.T) {
 }
 
 func TestUbuntuPrefersTheReleaseEntryAndKeepsProFixes(t *testing.T) {
-	url := "https://osv-vulnerabilities.storage.googleapis.com/Ubuntu:24.04:LTS/all.zip"
+	url := "https://osv-vulnerabilities.storage.googleapis.com/Ubuntu/all.zip"
 	d := fetch(t, "ubuntu:24.04", map[string]string{url: zipOf(t, map[string]string{
 		"UBUNTU-CVE-2024-6387.json": `{"id":"UBUNTU-CVE-2024-6387","severity":[{"type":"CVSS_V3","score":"CVSS:3.1/AV:N/AC:H/PR:N/UI:N/S:U/C:H/I:H/A:H"}],"affected":[
 		 {"package":{"name":"openssh","ecosystem":"Ubuntu:24.04:LTS"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1:9.6p1-3ubuntu13.3"}]}],"ecosystem_specific":{"ubuntu_priority":"high"}},
@@ -186,6 +192,22 @@ func TestUbuntuPrefersTheReleaseEntryAndKeepsProFixes(t *testing.T) {
 	}
 	if r := one(t, d, "universe", "CVE-2024-6387"); r.Status != advisory.Fixed || !strings.Contains(r.Note, "Ubuntu Pro") {
 		t.Fatalf("pro: %+v", r)
+	}
+}
+
+// An export its publisher stopped rebuilding looks complete and is not.
+func TestAbandonedExportIsReported(t *testing.T) {
+	url := "https://osv-vulnerabilities.storage.googleapis.com/AlmaLinux/all.zip"
+	body := zipOf(t, map[string]string{"a.json": `{"id":"ALSA-1","related":["CVE-1"],"affected":[{"package":{"name":"x","ecosystem":"AlmaLinux:10"},"ranges":[{"type":"ECOSYSTEM","events":[{"fixed":"1"}]}]}]}`})
+	for built, stale := range map[time.Time]bool{now.Add(-24 * time.Hour): false, now.AddDate(-2, 0, 0): true} {
+		d, err := fetcher(&feeds{bodies: map[string]string{url: body}, built: built.UTC().Format(http.TimeFormat)}).
+			Fetch(context.Background(), "almalinux:10", nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := slices.ContainsFunc(d.Gaps, func(g string) bool { return strings.Contains(g, "was last built") }); got != stale {
+			t.Errorf("built %s: gaps %q", built, d.Gaps)
+		}
 	}
 }
 

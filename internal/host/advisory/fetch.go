@@ -34,7 +34,14 @@ type Fetcher struct {
 	// Previous returns the stored copy of a dataset, so unchanged parts of it need
 	// not be downloaded again.
 	Previous func(id string) (Dataset, bool)
+	// stale collects, for the dataset being fetched, the exports their publisher has
+	// stopped rebuilding.
+	stale []string
 }
+
+// staleExport is how old an OSV export may be before it is reported. The busy ones
+// are rebuilt daily.
+const staleExport = 30 * 24 * time.Hour
 
 func NewFetcher() *Fetcher {
 	return &Fetcher{
@@ -104,6 +111,13 @@ func (f *Fetcher) try(ctx context.Context, method, url string, body []byte) (*os
 	limit := int64(maxDownload)
 	if strings.HasPrefix(url, cveAssetPrefix) {
 		limit = maxCVEArchive
+	}
+	if url == ubuntuExport {
+		limit = maxUbuntuArchive
+	}
+	if built, err := http.ParseTime(res.Header.Get("Last-Modified")); err == nil &&
+		strings.HasPrefix(url, osvBucket) && f.Now().Sub(built) > staleExport {
+		f.stale = append(f.stale, fmt.Sprintf("%s was last built on %s; later advisories are missing", url, built.UTC().Format(time.DateOnly)))
 	}
 	n, err := io.Copy(tmp, io.LimitReader(res.Body, limit+1))
 	if err == nil && n > limit {

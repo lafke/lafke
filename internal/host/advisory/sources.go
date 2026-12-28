@@ -92,6 +92,7 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	}
 	d := Dataset{Schema: Schema, ID: id, FetchedAt: f.Now().UTC()}
 	var err error
+	f.stale = nil
 	switch kind {
 	case "debian":
 		err = f.debian(ctx, &d, arg)
@@ -151,6 +152,7 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	if kind == "rocky" || kind == "rhel" || kind == "almalinux" {
 		f.unfixedRPM(ctx, &d, kind, arg)
 	}
+	d.Gaps = append(d.Gaps, f.stale...)
 	slices.SortFunc(d.Records, compareRecords)
 	return d, nil
 }

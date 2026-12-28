@@ -13,6 +13,9 @@ import (
 const (
 	alpineURL = "https://secdb.alpinelinux.org/"
 	osvBucket = "https://osv-vulnerabilities.storage.googleapis.com/"
+	// ubuntuExport holds every release and is about 1 GB.
+	ubuntuExport     = osvBucket + "Ubuntu/all.zip"
+	maxUbuntuArchive = 4 << 30
 )
 
 // debianReleases maps a codename to the version OSV names the release by.
@@ -148,7 +151,9 @@ func (f *Fetcher) ubuntu(ctx context.Context, d *Dataset, version string) error 
 		release += ":LTS"
 	}
 	public, pro := "Ubuntu:"+release, "Ubuntu:Pro:"+release
-	d.URL = osvBucket + public + "/all.zip"
+	// The export of one release, "Ubuntu:24.04:LTS/all.zip", is no longer rebuilt
+	// (last in October 2024), so the export of all releases is read.
+	d.URL = ubuntuExport
 	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasPrefix(name, "UBUNTU-CVE-") }, func(raw []byte) error {
 		var r osvRecord
 		if err := json.Unmarshal(raw, &r); err != nil {
