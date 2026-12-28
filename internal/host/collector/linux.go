@@ -347,6 +347,21 @@ func readRPM(ctx context.Context, env system.Env, inv *inventory.Inventory) erro
 	return nil
 }
 
+// runningKernel reports whether an rpm package is the image of the running kernel.
+func runningKernel(name, version, arch, release string) bool {
+	switch name {
+	case "kernel", "kernel-core":
+		return release == version+"."+arch
+	case "kernel-rt-core":
+		return release == version+"."+arch+"+rt"
+	case "kernel-default", "kernel-rt", "kernel-64kb":
+		// SUSE names the flavor in the release and adds a rebuild number to the package.
+		base, ok := strings.CutSuffix(release, "-"+strings.TrimPrefix(name, "kernel-"))
+		return ok && base != "" && strings.HasPrefix(version, base+".")
+	}
+	return false
+}
+
 // sourceName is the package name in a source rpm's name-version-release.src.rpm.
 func sourceName(file string) string {
 	base, ok := strings.CutSuffix(file, ".src.rpm")
@@ -364,7 +379,7 @@ func sourceName(file string) string {
 }
 
 func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arch, vendor, sourceRPM string) {
-	running := (name == "kernel-core" || name == "kernel") && inv.OS.Kernel == version+"."+arch
+	running := runningKernel(name, version, arch, inv.OS.Kernel)
 	if epoch != 0 {
 		version = strconv.Itoa(epoch) + ":" + version
 	}

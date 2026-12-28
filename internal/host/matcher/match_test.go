@@ -480,3 +480,26 @@ func TestASourceListingDoesNotRepeatItsBinaries(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+// dnf and zypper keep older kernels installed beside the running one.
+func TestOlderRPMKernelsAreNotReported(t *testing.T) {
+	rpm := func(name, version, source string, running bool) inventory.Component {
+		return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: version, BuildSource: source, Running: running}
+	}
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "rhel", Version: "10.1"}, Components: []inventory.Component{
+		rpm("kernel-core", "6.12.0-1.el10", "kernel", false),
+		rpm("kernel-modules", "6.12.0-1.el10", "kernel", false),
+		rpm("kernel-core", "6.12.0-2.el10", "kernel", true),
+		rpm("kernel-modules", "6.12.0-2.el10", "kernel", true),
+	}}
+	r := matcher.Match(inv, loader(nil, set("rhel:10",
+		advisory.Record{Package: "kernel-core", ID: "CVE-2026-1", Fixed: "6.12.0-2.el10", Status: advisory.Fixed},
+		advisory.Record{Package: "kernel-modules", ID: "CVE-2026-1", Fixed: "6.12.0-2.el10", Status: advisory.Fixed},
+	)), now)
+	if got := keys(r); len(got) != 0 {
+		t.Fatal(got)
+	}
+	if got := checkStatus(r, "vulnerabilities:kernel"); len(got) != 0 {
+		t.Fatalf("checks = %v", got)
+	}
+}

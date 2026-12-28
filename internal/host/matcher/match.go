@@ -464,10 +464,15 @@ func (m *matcher) packages() {
 	// share the source name but are not what runs.
 	kernels := map[string]bool{"linux": true}
 	running := false
+	// The release of the running rpm kernel; dnf and zypper keep older ones installed.
+	runningRPM := ""
 	for _, c := range packages {
 		if strings.HasPrefix(c.Name, "linux-image-") {
 			kernels[c.SourceName()] = true
 			running = running || c.Running
+		}
+		if c.Ecosystem == "rpm" && c.Running {
+			running, runningRPM = true, c.Upstream()
 		}
 	}
 	if !running {
@@ -491,6 +496,10 @@ func (m *matcher) packages() {
 			continue
 		}
 		if kernels[c.SourceName()] && !c.Running {
+			continue
+		}
+		// An older kernel that is installed and not running has nothing open.
+		if runningRPM != "" && c.Ecosystem == "rpm" && kernelImage(c.Name) && c.Upstream() != runningRPM {
 			continue
 		}
 		key := c.SourceName() + "@" + c.Upstream()
@@ -522,7 +531,8 @@ func (m *matcher) packages() {
 			if strings.Contains(c.Upstream(), ".module") {
 				records = slices.Concat(records, m.records(id, advisory.ModuleKey(c.Name, moduleStream(c.Upstream()))))
 			}
-			// An older kernel that is installed and not running has nothing open.
+			// Which of the installed kernels runs is not known, so only what a newer one
+			// fixes is reported.
 			if (c.Name == "kernel-core" || c.Name == "kernel-rt-core") && !c.Running {
 				records = slices.DeleteFunc(slices.Clone(records), func(r advisory.Record) bool { return r.Fixed == "" })
 			}
@@ -530,6 +540,18 @@ func (m *matcher) packages() {
 		m.evaluate(t, records)
 	}
 	m.buildSources(id, packages)
+}
+
+// kernelImage reports an rpm package that holds a kernel or its modules, several
+// versions of which are installed side by side.
+func kernelImage(name string) bool {
+	switch name {
+	case "kernel", "kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra",
+		"kernel-rt", "kernel-rt-core", "kernel-rt-modules", "kernel-rt-modules-core", "kernel-rt-modules-extra",
+		"kernel-default", "kernel-64kb":
+		return true
+	}
+	return false
 }
 
 // moduleStream is the stream an rpm module build belongs to: the major version.
@@ -568,7 +590,7 @@ func (m *matcher) buildSources(id string, packages []inventory.Component) {
 		g := groups[key]
 		source, version := g.c.BuildSource, g.c.Upstream()
 		// Only a running kernel is evaluated; its headers share the source name.
-		if (source == "kernel" || source == "kernel-rt") && !g.running {
+		if kernelImage(source) && !g.running {
 			continue
 		}
 		records := m.records(id, advisory.SourceKey(source))
