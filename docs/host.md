@@ -310,6 +310,18 @@ Project dependencies are not part of a host scan; use `lafke audit`.
 | SSH key and system file permissions | yes | yes | no |
 | Listening services, Docker API | yes | listening services | listening services |
 
+### Windows
+
+**Windows operating system vulnerabilities are not checked.** Lafke reads the installed
+updates and software, but no [Microsoft update data](data-sources.md#microsoft-update-data),
+so a Windows scan is incomplete and exits with status 2, and no finding about the system
+means nothing about whether it is patched. Windows applications are not matched either.
+Developer tools are, as described above.
+
+The inventory and settings are read with Windows PowerShell, using only the modules in
+the directory Windows ships them in. A command that does not answer in 20 seconds is
+reported as not checked or failed.
+
 A listening port is listed as information, not as a vulnerability. Some checks need
 rights the user does not have; they are reported as not checked.
 

@@ -73,6 +73,9 @@ lafke host snapshot > a.json   # later: lafke host diff a.json
 lafke remediate report.json    # plan updates from a host or artifact report
 ```
 
+On Windows, `lafke host` does not check for operating system vulnerabilities yet, and
+reports the scan as incomplete. See [docs/host.md](docs/host.md#windows).
+
 Run `lafke --help` for all commands, and `--offline` to skip remote lookups. A report
 without findings does not show that there is no vulnerability: read what it says it
 could not check.
