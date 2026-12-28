@@ -432,6 +432,7 @@ func heldOutLibraries() ([]independentCase, error) {
 		var list []struct {
 			CVE             string `json:"cve_id"`
 			URL             string `json:"html_url"`
+			Withdrawn       string `json:"withdrawn_at"`
 			Vulnerabilities []struct {
 				Package struct{ Ecosystem, Name string } `json:"package"`
 				Range   string                           `json:"vulnerable_version_range"`
@@ -443,7 +444,7 @@ func heldOutLibraries() ([]independentCase, error) {
 		}
 		taken := 0
 		for _, a := range list {
-			if !cveID.MatchString(a.CVE) || taken >= 25 {
+			if a.Withdrawn != "" || !cveID.MatchString(a.CVE) || taken >= 25 {
 				continue
 			}
 			for _, v := range a.Vulnerabilities {
