@@ -207,6 +207,7 @@ func TestMissingDamagedAndStaleData(t *testing.T) {
 }
 
 func TestWindowsCumulativeUpdates(t *testing.T) {
+	defer matcher.Allow("msrc")()
 	const product = "windows 11 version 24h2 for x64-based systems"
 	os := inventory.OS{Family: "windows", ID: "windows", Version: "24H2", Build: "10.0.26100.6899", Variant: "Client", Arch: "amd64"}
 	if got := matcher.WindowsProduct(os); got != product {
@@ -239,6 +240,15 @@ func TestWindowsCumulativeUpdates(t *testing.T) {
 	unknown.Version = "99H9"
 	if got := checkStatus(matcher.Match(inventory.Inventory{OS: unknown}, data, now), "vulnerabilities:os"); len(got) != 1 {
 		t.Fatalf("%v", got)
+	}
+}
+
+// Microsoft's data is held, so a Windows system is not checked, which is never a pass.
+func TestWindowsIsNotCheckedWhileItsSourceIsHeld(t *testing.T) {
+	inv := inventory.Inventory{OS: inventory.OS{Family: "windows", Build: "10.0.26100.6899", Version: "24H2", Arch: "amd64"}}
+	r := matcher.Match(inv, loader(nil, set("msrc")), now)
+	if got := checkStatus(r, "data:msrc"); len(got) != 1 || !strings.HasPrefix(got[0], "failed") || !strings.Contains(got[0], "not checked") || len(r.Data) != 0 {
+		t.Fatalf("%v %+v", got, r.Data)
 	}
 }
 

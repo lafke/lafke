@@ -17,6 +17,9 @@ import (
 	"github.com/lafke/lafke/internal/osv"
 )
 
+// policy is what applies to a dataset; a test of what a held one would yield replaces it.
+var policy = advisory.Policy
+
 // StaleAfter is the age at which downloaded data is reported as out of date.
 const StaleAfter = 7 * 24 * time.Hour
 
@@ -71,7 +74,7 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	if d, ok := m.loaded[id]; ok {
 		return d
 	}
-	if p := advisory.Policy(id); p.Use == advisory.Held {
+	if p := policy(id); p.Use == advisory.Held {
 		m.loaded[id] = nil
 		status := inventory.StatusUnchecked
 		if required {

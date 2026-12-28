@@ -141,7 +141,7 @@ func TestDebian(t *testing.T) {
 }
 
 func TestHeldSourcesAreNotFetched(t *testing.T) {
-	for _, id := range []string{"arch", "nope"} {
+	for _, id := range []string{"arch", "msrc", "nope"} {
 		web := &feeds{}
 		if _, err := fetcher(web).Fetch(context.Background(), id, nil); !errors.Is(err, advisory.ErrHeld) || len(web.asked) != 0 {
 			t.Fatalf("%s: %v %v", id, err, web.asked)
@@ -303,6 +303,7 @@ func TestGoCustomRanges(t *testing.T) {
 }
 
 func TestDotnetAndMSRC(t *testing.T) {
+	defer advisory.Allow("msrc")()
 	dotnet := fetch(t, "dotnet", map[string]string{
 		"https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json": `{"releases-index":[{"channel-version":"8.0","eol-date":"2026-11-10","releases.json":"https://builds.dotnet.microsoft.com/8.json"},{"channel-version":"3.1","releases.json":"x"}]}`,
 		"https://builds.dotnet.microsoft.com/8.json":                                      `{"releases":[{"security":true,"cve-list":[{"cve-id":"CVE-1"}],"runtime":{"version":"8.0.34"}},{"security":false,"runtime":{"version":"8.0.35"}}]}`,
@@ -454,6 +455,7 @@ func TestPlanAndList(t *testing.T) {
 }
 
 func TestMicrosoftIsAskedForJSON(t *testing.T) {
+	defer advisory.Allow("msrc")()
 	var accept string
 	f := advisory.NewFetcher()
 	f.RetryDelay = 0
@@ -516,6 +518,7 @@ func TestRetiredDebianReleaseKeepsItsPublishedFixes(t *testing.T) {
 }
 
 func TestMSRCReusesUnchangedMonths(t *testing.T) {
+	defer advisory.Allow("msrc")()
 	const base = "https://api.msrc.microsoft.com/cvrf/v3.0/"
 	index := func(revised string) string {
 		return `{"value":[{"ID":"2026-Oct","InitialReleaseDate":"2026-10-13T08:00:00Z","CurrentReleaseDate":"2026-10-13T08:00:00Z","CvrfUrl":"` + base + `cvrf/2026-Oct"},

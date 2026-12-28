@@ -238,7 +238,7 @@ depends on what you update.
 | RHEL | rpm | Errata in OSV, and what Red Hat lists as unfixed: OVAL for releases 8 and 9, CSAF VEX from 10 | Includes unfixed and under investigation. Extended update support streams are not used. |
 | openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV, and SUSE's OVAL | OVAL adds the fixes Leap takes from SUSE Linux Enterprise, and what SUSE lists as affected with no released fix. |
 | Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
-| Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 36 months, or all with `--source msrc:all`. |
+| Windows | Installed updates and software | None | Software is inventoried. Operating system vulnerabilities are not checked, and the scan is reported as incomplete: see [data sources](data-sources.md#microsoft-update-data). |
 | macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |
 
 - Only the running kernel is evaluated. A container runs its host's kernel, so there
@@ -308,7 +308,6 @@ rights the user does not have; they are reported as not checked.
 ```sh
 lafke host db update                      # the feeds for this system
 lafke host db update --source kev         # one feed
-lafke host db update --source msrc:all    # every month Microsoft publishes
 lafke host db status
 lafke host db rollback ubuntu:24.04       # the copy the last update replaced
 lafke host db clear
@@ -322,7 +321,7 @@ entries, or its publisher now dates it over a day earlier; `--accept-shrink` tak
 |---|---|
 | One current and one previous copy per feed | `db rollback` swaps them. |
 | A SHA-256 of each copy | A damaged file is detected. It does not prove who published it. |
-| `ETag` and `Last-Modified` of each download | An unchanged feed is not read again. Feeds from NVD, Microsoft and Rocky Linux are always read. |
+| `ETag` and `Last-Modified` of each download | An unchanged feed is not read again. Feeds from NVD and Rocky Linux are always read. |
 
 One process updates the database at a time. A second one fails at once; scans keep
 reading while an update runs.

@@ -55,9 +55,9 @@ var sources = map[string]Source{
 		Attribution: "SUSE security data."},
 	"arch": {Use: Held, Terms: "https://security.archlinux.org/",
 		Reason: "the Arch security tracker states no license for its data; the MIT license in its repository covers the software"},
-	"msrc": {Use: Conditional, Terms: "https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use",
-		License: "Microsoft APIs Terms of Use", Attribution: "Microsoft Security Response Center.",
-		Reason: "kept for local use by the machine that downloaded it; the terms do not allow redistribution"},
+	"msrc": {Use: Held, Terms: "https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use",
+		Reason: "Microsoft states no license for its update data, and the Microsoft APIs Terms of Use forbid using API data " +
+			"to identify vulnerabilities, so Windows operating system vulnerabilities are not checked"},
 	"cve":       {Use: Allowed, License: "CVE Terms of Use", Terms: "https://www.cve.org/legal/termsofuse", Attribution: cveNotice},
 	"nodejs":    {Use: Allowed, License: "MIT", Terms: "https://github.com/nodejs/security-wg/blob/main/LICENSE.md", Attribution: "Node.js Foundation."},
 	"go":        {Use: Allowed, License: "CC-BY-4.0", Terms: osvLicenses, Attribution: "Go vulnerability database."},

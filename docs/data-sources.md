@@ -36,7 +36,7 @@ its data.
 | SUSE OVAL, fixed builds and affected without a fix | SUSE | Allowed | CC BY 4.0 | [LICENSE](https://ftp.suse.com/pub/projects/security/oval/LICENSE) beside the files, [SUSE OVAL](https://www.suse.com/support/security/oval/) |
 | Red Hat CSAF VEX, release 10 and later | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Arch security tracker | Arch Linux | **Held** | None stated | [security.archlinux.org](https://security.archlinux.org/), [terms](https://terms.archlinux.org/) |
-| MSRC CVRF API | Microsoft | Conditional | No data license; [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) | Same |
+| MSRC CVRF API and CSAF files | Microsoft | **Held** | None stated; [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) | [Below](#microsoft-update-data) |
 | CVE List V5 | CVE Program | Allowed | CVE terms of use | [cve.org](https://www.cve.org/legal/termsofuse) |
 | Node.js security-wg | Node.js | Allowed | MIT | [LICENSE.md](https://github.com/nodejs/security-wg/blob/main/LICENSE.md) |
 | Go vulnerability database, from OSV | Go team | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
@@ -59,7 +59,6 @@ is not complete.
 |---|---|---|---|---|
 | CC BY, CC BY-SA, MIT, Apache 2.0, CC0 sources | Permitted; published as downloads or APIs | Permitted | Permitted under the same license; CC BY-SA requires the same license for adaptations | Attribution, except CC0. Reports carry `license` and `attribution` for each dataset. |
 | CVE List V5 | Permitted | Permitted | Permitted with the CVE notice | CVE is a trademark of The MITRE Corporation. |
-| MSRC | The API is published for applications; copies are limited to what the application's use needs | Not excluded | Not permitted | The terms forbid excessive requests. Unchanged months are not downloaded again. |
 | EPSS | Published as a daily download | Not excluded | No grant found | "EPSS scores are from FIRST." |
 | NVD | Permitted | Permitted | US government work | "This product uses the NVD API but is not endorsed or certified by the NVD." Lafke reads the data feeds, not the API. |
 
@@ -79,7 +78,6 @@ schedule.
 | Red Hat OVAL and CSAF VEX | Not stated | Affected, will not fix, fix deferred, out of support, under investigation | |
 | openSUSE errata, from OSV | Not stated | Fixed only | |
 | SUSE OVAL | [Once a day](https://ftp.suse.com/pub/projects/security/oval/README) | Fixed, affected without a fix | |
-| MSRC CVRF | Monthly, with revisions | Affected builds and the update that fixes them | Whether the API terms cover the documents' content |
 | CVE List V5 | Continuous releases | Affected and unaffected ranges | |
 | EPSS | Daily | Score and percentile | Redistribution |
 | CISA KEV | As entries are added | Listed | |
@@ -90,10 +88,26 @@ identifiers, package names, versions, ratings and scores, and does not fetch tho
 
 Open questions:
 
-- The MSRC documents carry no data license, and the Microsoft APIs Terms of Use do not
-  name the CVRF API. Lafke treats them as applying and keeps the data local.
 - The Debian security tracker states no license. Lafke does not fetch it; it reads the
   OSV conversion, whose publisher states CC BY 4.0.
+
+## Microsoft update data
+
+Lafke neither downloads nor reads it, so Windows operating system vulnerabilities are not
+checked. `lafke host` says so and reports the scan as incomplete; it never reports such a
+system as free of vulnerabilities. Asking for the source with `--source msrc` is refused:
+an opt-in would not grant the permission that is missing.
+
+| Where it was looked for | What it says (read 2026-12-28) |
+|---|---|
+| [CVRF API](https://api.msrc.microsoft.com/cvrf/v3.0/swagger/v3/swagger.json) and its documents | No license or terms of use; a warranty disclaimer only. |
+| [Announcement of keyless access](https://www.microsoft.com/en-us/msrc/blog/2021/02/continuing-to-listen-good-news-about-the-security-update-guide-api) | The data is "public information more freely available". No terms. |
+| [CSAF files](https://msrc.microsoft.com/csaf/provider-metadata.json) | Marked TLP:WHITE, which says how information may be shared and grants no license. The provider does not allow aggregators to mirror them. |
+| [Sample code repository](https://github.com/microsoft/MSRC-Microsoft-Security-Updates-API) | MIT, for the code. |
+| [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use), section 3(b) | Among what is not allowed: using data obtained through the APIs "to identify, exploit or publicly disclose any potential security vulnerabilities", and redistributing it. Whether these terms cover the CVRF API is not stated. |
+
+A copy downloaded by an earlier version stays in the database directory, unread, until
+`lafke host db clear`.
 
 ## Unfixed vulnerabilities not covered
 
@@ -101,6 +115,7 @@ Open questions:
 |---|---|---|
 | Alpine | Everything without a fix | The [Alpine Security Tracker](https://security.alpinelinux.org/) serves JSON-LD that would support matching by CPE, and states no license for its data. It is held. |
 | Fedora | Everything | No terms for the update data were found. Packages are listed and not checked. |
+| Windows | The operating system | No license for [Microsoft's data](#microsoft-update-data). |
 | Rocky Linux | Confirmed unfixed | The tracker lists under investigation and not shipped. Not shipped is not read: it does not mean unaffected. |
 | SUSE Linux Enterprise | Everything | Not implemented. |
 

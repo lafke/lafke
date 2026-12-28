@@ -226,7 +226,7 @@ func newHostDBCommand(opts *options) *cobra.Command {
 for follows from the operating system; the requests carry nothing about installed
 software. A feed that fails keeps its previous copy, as does one that lost most
 of its entries or is older than the stored copy. --source selects feeds by
-name, such as debian:trixie, ubuntu:24.04, msrc, cve, osv:npm or kev.
+name, such as debian:trixie, ubuntu:24.04, cve, osv:npm or kev.
 --source libraries selects every language ecosystem that lafke artifact,
 container and rootfs match against.`,
 		Args: cobra.NoArgs,
