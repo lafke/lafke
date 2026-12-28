@@ -62,6 +62,27 @@ is not complete.
 | EPSS | Published as a daily download | Not excluded | No grant found | "EPSS scores are from FIRST." |
 | NVD | Permitted | Permitted | US government work | "This product uses the NVD API but is not endorsed or certified by the NVD." Lafke reads the data feeds, not the API. |
 
+### Update frequency and statuses
+
+Read on 2026-12-28. "Not stated" means the publisher's pages read for this record name no
+schedule.
+
+| Source | Published how often | Statuses Lafke reads | Not verified |
+|---|---|---|---|
+| Debian, from OSV | Not stated | Fixed, open | Whether Debian itself agrees to the license OSV states for its conversion |
+| Ubuntu, from OSV | Not stated | Fixed, open, priority | |
+| Alpine secdb | Not stated | Fixed only | |
+| AlmaLinux, Rocky Linux, Red Hat errata, from OSV | Not stated | Fixed only | |
+| Rocky Linux tracker | Not stated | Under investigation | |
+| Red Hat OVAL and CSAF VEX | Not stated | Affected, will not fix, fix deferred, out of support, under investigation | |
+| openSUSE errata, from OSV | Not stated | Fixed only | |
+| SUSE OVAL | [Once a day](https://ftp.suse.com/pub/projects/security/oval/README) | Affected without a fix | The page states CC BY 4.0 for SUSE's security data; the OVAL directory's README names no license |
+| MSRC CVRF | Monthly, with revisions | Affected builds and the update that fixes them | Whether the API terms cover the documents' content |
+| CVE List V5 | Continuous releases | Affected and unaffected ranges | |
+| EPSS | Daily | Score and percentile | Redistribution |
+| CISA KEV | As entries are added | Listed | |
+| NVD feeds | Not stated | CVSS | |
+
 Third-party content: advisories link to pages under their own licenses. Lafke stores
 identifiers, package names, versions, ratings and scores, and does not fetch those links.
 
