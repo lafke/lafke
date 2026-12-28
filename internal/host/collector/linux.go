@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"path"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/lafke/lafke/internal/host/inventory"
@@ -16,11 +17,14 @@ import (
 
 func collectLinux(ctx context.Context, env system.Env, inv *inventory.Inventory) {
 	readOSRelease(env, inv)
-	inv.OS.Container = env.Exists("/.dockerenv") || env.Exists("/run/.containerenv")
-	if raw, err := env.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
-		inv.OS.Kernel = strings.TrimSpace(string(raw))
-	} else {
-		inv.Record("kernel", inventory.StatusFailed, "cannot read the kernel release")
+	inv.OS.Container = env.Image != nil || env.Exists("/.dockerenv") || env.Exists("/run/.containerenv")
+	// An image has no running kernel: it uses the one of whatever host runs it.
+	if env.Image == nil {
+		if raw, err := env.ReadFile("/proc/sys/kernel/osrelease"); err == nil {
+			inv.OS.Kernel = strings.TrimSpace(string(raw))
+		} else {
+			inv.Record("kernel", inventory.StatusFailed, "cannot read the kernel release")
+		}
 	}
 
 	found := false
@@ -29,16 +33,24 @@ func collectLinux(ctx context.Context, env system.Env, inv *inventory.Inventory)
 		read         func(context.Context, system.Env, *inventory.Inventory) error
 	}{
 		{"dpkg", "/var/lib/dpkg/status", readDpkg},
+		{"dpkg", "/var/lib/dpkg/status.d", readDpkg},
 		{"apk", "/lib/apk/db/installed", readApk},
 		{"pacman", "/var/lib/pacman/local", readPacman},
 		{"rpm", "/var/lib/rpm", readRPM},
 		{"rpm", "/usr/lib/sysimage/rpm", readRPM},
 	} {
-		if !env.Exists(m.marker) || (m.name == "rpm" && found) {
+		// dpkg is read once, from either of its layouts.
+		if !env.Exists(m.marker) || (m.name == "rpm" && found) || m.marker == "/var/lib/dpkg/status.d" && env.Exists("/var/lib/dpkg/status") {
 			continue
 		}
 		before := len(inv.Components)
-		if err := m.read(ctx, env, inv); err != nil {
+		read := m.read
+		if m.name == "rpm" && env.Image != nil {
+			read = func(_ context.Context, env system.Env, inv *inventory.Inventory) error {
+				return readImageRPM(env, m.marker, inv)
+			}
+		}
+		if err := read(ctx, env, inv); err != nil {
 			inv.Record(m.name, inventory.StatusFailed, "cannot read the package database: "+reason(err))
 			found = true
 			continue
@@ -57,6 +69,8 @@ func collectLinux(ctx context.Context, env system.Env, inv *inventory.Inventory)
 // reason describes an error without the paths or command output it may carry.
 func reason(err error) string {
 	switch {
+	case errors.Is(err, errDatabaseFormat):
+		return err.Error()
 	case system.Denied(err):
 		return "permission denied"
 	case errors.Is(err, fs.ErrNotExist), errors.Is(err, system.ErrNotFound):
@@ -118,12 +132,16 @@ func stanzas(raw []byte, f func(map[string]string)) error {
 
 func readDpkg(_ context.Context, env system.Env, inv *inventory.Inventory) error {
 	raw, err := env.ReadFile("/var/lib/dpkg/status")
+	if errors.Is(err, fs.ErrNotExist) {
+		raw, err = distrolessStatus(env)
+	}
 	if err != nil {
 		return err
 	}
 	foreign := foreignPackages(env, inv)
 	return stanzas(raw, func(p map[string]string) {
-		if !strings.HasSuffix(p["Status"], " installed") || p["Package"] == "" || p["Version"] == "" {
+		// The per-package files of distroless images have no Status line.
+		if p["Status"] != "" && !strings.HasSuffix(p["Status"], " installed") || p["Package"] == "" || p["Version"] == "" {
 			return
 		}
 		c := inventory.Component{
@@ -323,18 +341,20 @@ func readRPM(ctx context.Context, env system.Env, inv *inventory.Inventory) erro
 		if len(f) != 5 || f[0] == "gpg-pubkey" {
 			continue
 		}
-		version := f[2]
-		if f[1] != "(none)" && f[1] != "0" {
-			version = f[1] + ":" + version
-		}
-		c := inventory.Component{
-			Kind: inventory.KindPackage, Ecosystem: "rpm", Name: f[0], Version: version, Arch: f[3],
-			Origin: "distribution", Evidence: "rpm database",
-			Foreign: !vendorOf(inv.OS.ID, f[4]),
-		}
-		// AlmaLinux and Rocky advisories name binary packages, not source packages.
-		c.Source, c.SourceVersion = c.Name, version
-		inv.Components = append(inv.Components, c)
+		epoch, _ := strconv.Atoi(f[1])
+		rpmComponent(inv, f[0], epoch, f[2], f[3], f[4])
 	}
 	return nil
+}
+
+func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arch, vendor string) {
+	if epoch != 0 {
+		version = strconv.Itoa(epoch) + ":" + version
+	}
+	// AlmaLinux and Rocky advisories name binary packages, not source packages.
+	inv.Components = append(inv.Components, inventory.Component{
+		Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: version, Arch: arch,
+		Source: name, SourceVersion: version, Origin: "distribution", Evidence: "rpm database",
+		Foreign: !vendorOf(inv.OS.ID, vendor),
+	})
 }

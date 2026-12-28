@@ -11,10 +11,13 @@ import (
 	"io/fs"
 	"os"
 	"os/exec"
+	"path"
 	"path/filepath"
 	"runtime"
 	"strings"
 	"time"
+
+	"github.com/lafke/lafke/internal/imagefs"
 )
 
 const (
@@ -29,7 +32,10 @@ type Env struct {
 	GOARCH string
 	// Root is prefixed to every path that is read. It is empty on a real host.
 	Root string
-	Home string
+	// Image, when set, is the file system of a container image or an unpacked root
+	// directory: every read comes from it, links stay inside it and nothing runs.
+	Image *imagefs.FS
+	Home  string
 	// Path is the executable search path, without relative entries.
 	Path []string
 	// Exec runs a program. Replace it in tests.
@@ -142,7 +148,7 @@ func (e Env) Real(path string) string {
 
 // ReadFile reads a regular file of bounded size.
 func (e Env) ReadFile(path string) ([]byte, error) {
-	f, err := os.Open(e.Real(path))
+	f, err := e.Open(path)
 	if err != nil {
 		return nil, err
 	}
@@ -164,9 +170,35 @@ func (e Env) ReadFile(path string) ([]byte, error) {
 	return raw, nil
 }
 
-func (e Env) ReadDir(path string) ([]fs.DirEntry, error) { return os.ReadDir(e.Real(path)) }
+// Open opens a file of the inspected system.
+func (e Env) Open(name string) (fs.File, error) {
+	if e.Image != nil {
+		return e.Image.Open(imagePath(name))
+	}
+	return os.Open(e.Real(name))
+}
 
-func (e Env) Stat(path string) (fs.FileInfo, error) { return os.Stat(e.Real(path)) }
+// imagePath turns an absolute path inside an image into a name in its file system.
+func imagePath(name string) string {
+	if p := strings.TrimPrefix(path.Clean("/"+filepath.ToSlash(name)), "/"); p != "" {
+		return p
+	}
+	return "."
+}
+
+func (e Env) ReadDir(name string) ([]fs.DirEntry, error) {
+	if e.Image != nil {
+		return e.Image.ReadDir(imagePath(name))
+	}
+	return os.ReadDir(e.Real(name))
+}
+
+func (e Env) Stat(name string) (fs.FileInfo, error) {
+	if e.Image != nil {
+		return e.Image.Stat(imagePath(name))
+	}
+	return os.Stat(e.Real(name))
+}
 
 // Exists reports whether a path is present.
 func (e Env) Exists(path string) bool {
@@ -176,6 +208,16 @@ func (e Env) Exists(path string) bool {
 
 // Glob is filepath.Glob on the inspected host, returning host paths.
 func (e Env) Glob(pattern string) []string {
+	if e.Image != nil {
+		matches, err := fs.Glob(*e.Image, imagePath(pattern))
+		if err != nil {
+			return nil
+		}
+		for i, m := range matches {
+			matches[i] = "/" + m
+		}
+		return matches
+	}
 	matches, err := filepath.Glob(e.Real(pattern))
 	if err != nil {
 		return nil
@@ -191,6 +233,12 @@ func (e Env) Glob(pattern string) []string {
 
 // Resolve follows symlinks and returns a host path, or the path itself.
 func (e Env) Resolve(path string) string {
+	if e.Image != nil {
+		if real, err := e.Image.Resolve(imagePath(path)); err == nil {
+			return "/" + real
+		}
+		return path
+	}
 	real, err := filepath.EvalSymlinks(e.Real(path))
 	if err != nil {
 		return path
