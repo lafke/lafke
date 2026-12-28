@@ -21,49 +21,6 @@ func (m *matcher) platform() {
 	}
 }
 
-func (m *matcher) macos() {
-	o := m.inv.OS
-	if o.Version == "" {
-		return
-	}
-	d := m.dataset("apple", true)
-	if d == nil {
-		return
-	}
-	subject := "host:macos:macos@" + o.Version
-	major, _, _ := strings.Cut(o.Version, ".")
-	latest := advisory.Release{}
-	known := false
-	for _, r := range d.Releases {
-		rm, _, _ := strings.Cut(r.Version, ".")
-		if rm != major {
-			continue
-		}
-		known = true
-		if c, ok := Compare("tool", r.Version, o.Version); ok && c > 0 {
-			if c, ok := Compare("tool", r.Version, latest.Version); latest.Version == "" || ok && c > 0 {
-				latest = r
-			}
-		}
-	}
-	if !known {
-		m.check("vulnerabilities:os", inventory.StatusUnchecked, "Apple's recent security releases do not cover macOS "+major)
-		return
-	}
-	if latest.Version != "" {
-		m.out.Findings = append(m.out.Findings, finding.Finding{
-			ID: "host:security-update-missing", Severity: finding.SeverityHigh, Title: "A security update is not installed",
-			Detail:  fmt.Sprintf("macOS %s is installed; Apple released %s on %s", o.Version, latest.Version, latest.Date),
-			Subject: subject, Remediation: "Install the update from System Settings, General, Software Update.",
-		})
-	}
-	m.evaluate(target{
-		dataset: "apple", ecosystem: "tool", version: o.Version, name: "macos", subject: subject, arch: o.Arch,
-		platform: "macos " + o.Version, evidence: "operating system version " + o.Version + " (" + o.Build + ")",
-		remedy: func(fixed string) string { return "Update macOS to " + fixed + " or later." },
-	}, m.records("apple", "macos"))
-}
-
 // WindowsProduct is the name Microsoft's security documents give this system, or "".
 func WindowsProduct(o inventory.OS) string {
 	parts := strings.Split(o.Build, ".")

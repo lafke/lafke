@@ -51,3 +51,22 @@ func TestCompare(t *testing.T) {
 		}
 	}
 }
+
+func TestPEP440AndOpenSSLOrder(t *testing.T) {
+	for eco, ascending := range map[string][]string{
+		"pypi":    {"1.0.dev0", "1.0a1.dev1", "1.0a1", "1.0b2", "1.0rc1", "1.0", "1.0.post1", "1.0.1", "1!0.5"},
+		"openssl": {"1.1.1", "1.1.1a", "1.1.1w", "1.1.1z", "1.1.1za", "1.1.1zb", "3.0.0-beta1", "3.0.0", "3.0.15"},
+	} {
+		for i := 1; i < len(ascending); i++ {
+			if c, ok := matcher.Compare(eco, ascending[i-1], ascending[i]); !ok || c >= 0 {
+				t.Errorf("%s: %s < %s: %d %v", eco, ascending[i-1], ascending[i], c, ok)
+			}
+			if c, ok := matcher.Compare(eco, ascending[i], ascending[i-1]); !ok || c <= 0 {
+				t.Errorf("%s: %s > %s: %d %v", eco, ascending[i], ascending[i-1], c, ok)
+			}
+		}
+	}
+	if c, ok := matcher.Compare("pypi", "1.0", "1.0.0"); !ok || c != 0 {
+		t.Error("trailing zeros are insignificant")
+	}
+}

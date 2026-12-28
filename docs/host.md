@@ -75,7 +75,7 @@ text or JSON. It does not know whether vulnerable code is reachable.
 | Arch Linux | pacman | Arch security tracker | |
 | RHEL, Fedora, openSUSE, SUSE, others | rpm or none | None | Packages are listed and reported as not checked. |
 | Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 12 months. |
-| macOS | Homebrew, applications | Apple security releases (opt-in) | Operating system only. Releases of the last 18 months. |
+| macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |
 
 - Only the running kernel is evaluated. A container runs its host's kernel, so there
   the kernel is not checked.
@@ -93,6 +93,7 @@ OpenSSH, OpenSSL, Docker, GitHub CLI, kubectl and Terraform are listed when foun
 |---|---|
 | The system package manager | The distribution's advisories |
 | Upstream or a version manager: Node.js, npm, pnpm, Yarn, Bun, Deno, Go, .NET runtimes | Upstream advisories |
+| Upstream or a version manager: Python, PHP, OpenSSL, Git | The project's own CVE records, with the `cve` feed. Without it they are not checked. |
 | Upstream or a version manager: everything else in the list | Nothing. Reported as not checked. |
 
 Homebrew packages, macOS applications and Windows applications are not matched.
@@ -134,7 +135,7 @@ Lafke downloads each feed directly from its publisher and does not redistribute 
 | Rocky Linux errata in OSV | Rocky Linux | Not confirmed. |
 | [Arch security tracker](https://security.archlinux.org/) | Arch Linux | No data license stated that we have confirmed. |
 | [MSRC CVRF API](https://api.msrc.microsoft.com/) | Windows | Microsoft's terms; not reviewed. |
-| [Apple security releases](https://support.apple.com/en-us/100100) | macOS | See below. |
+| [CVE List V5](https://github.com/CVEProject/cvelistV5) | macOS; upstream Python, PHP, OpenSSL and git | CVE terms of use. |
 | [Node.js security-wg](https://github.com/nodejs/security-wg) | Node.js | MIT |
 | [Go vulnerability database](https://vuln.go.dev) | Go | CC BY 4.0 |
 | OSV queries for fixed tool names | npm, pnpm, Yarn, Bun, Deno | Per the original source of each record. |
@@ -147,18 +148,29 @@ Lafke downloads each feed directly from its publisher and does not redistribute 
 This product uses data from the NVD but is not endorsed or certified by the NVD. EPSS
 scores are from [FIRST](https://www.first.org/epss/).
 
-### Apple
+### CVE List (macOS and upstream installs)
 
-Apple publishes its security content only as web pages, and its
-[website terms of use](https://www.apple.com/legal/internet-services/terms/site.html)
-restrict automated access. Lafke therefore downloads them only when you ask:
+`lafke host db update` downloads the newest
+[CVE List V5](https://github.com/CVEProject/cvelistV5) release on macOS, and elsewhere
+with `--source cve`. The download is several hundred megabytes, needs about 1.5 GB of
+free temporary space, and keeps only the records that Apple, OpenSSL, the Python Software
+Foundation, the PHP Group and the git project publish as CVE Numbering Authorities. The
+[CVE terms of use](https://www.cve.org/legal/termsofuse) permit use and redistribution
+with attribution. CVE is a registered trademark of The MITRE Corporation.
 
-```sh
-lafke host db update --source apple
-```
+Lafke never requests a page from Apple: its
+[website terms](https://www.apple.com/legal/internet-services/terms/site.html) restrict
+automated access.
 
-Decide whether your use is permitted before you run it. Without this data, the macOS
-vulnerability check is reported as incomplete and exits with status 2.
+| Case on macOS | Result |
+|---|---|
+| A record names a fixed version of the running major release | Compared with it. |
+| Fixed only in an older release, published before the running major shipped | Not affected. |
+| Fixed only in another release line | `host:undetermined:macos-release-line`, with a count. |
+| Fixed by a Rapid Security Response of the running version | Undetermined. |
+
+Apple's records name no build numbers or architectures, so neither narrows a result. A
+security release that fixes no CVE is not in this data.
 
 ## Accuracy
 

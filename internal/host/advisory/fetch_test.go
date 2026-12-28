@@ -215,7 +215,7 @@ func TestGoAndToolPackages(t *testing.T) {
 	}
 }
 
-func TestDotnetMSRCAndApple(t *testing.T) {
+func TestDotnetAndMSRC(t *testing.T) {
 	dotnet := fetch(t, "dotnet", map[string]string{
 		"https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json": `{"releases-index":[{"channel-version":"8.0","eol-date":"2026-11-10","releases.json":"https://builds.dotnet.microsoft.com/8.json"},{"channel-version":"3.1","releases.json":"x"}]}`,
 		"https://builds.dotnet.microsoft.com/8.json":                                      `{"releases":[{"security":true,"cve-list":[{"cve-id":"CVE-1"}],"runtime":{"version":"8.0.34"}},{"security":false,"runtime":{"version":"8.0.35"}}]}`,
@@ -232,17 +232,45 @@ func TestDotnetMSRCAndApple(t *testing.T) {
 	if r := one(t, msrc, "windows 11 version 24h2 for x64-based systems", "CVE-1"); r.Fixed != "10.0.26100.7000" || r.Severity != "high" || r.CVSS != 7.8 || r.Note != "KB5131" || len(msrc.Records) != 1 {
 		t.Fatalf("%+v", msrc.Records)
 	}
-	row := func(name, date string) string {
-		return `<tr><td class="c"><p>` + name + `</p></td><td><p>Macs</p></td><td><p>` + date + `</p></td></tr>`
+}
+
+func TestCVEListRecords(t *testing.T) {
+	record := func(assigner, state, id, affected string) string {
+		return `{"cveMetadata":{"cveId":"` + id + `","assignerShortName":"` + assigner + `","state":"` + state + `","datePublished":"2026-07-01T00:00:00Z"},
+		"containers":{"cna":{"affected":` + affected + `,"metrics":[{"other":{"content":{"text":"Low"}}}]}}}`
 	}
-	apple := fetch(t, "apple", map[string]string{
-		"https://support.apple.com/en-us/100100": "<table>" + row(`<a href="https://support.apple.com/en-us/1">macOS Tahoe 26.7.1</a>`, "21 Dec 2026") +
-			row("macOS Sequoia 15.7.5", "1 Dec 2026") + row("iOS 27.3", "21 Dec 2026") + row(`<a href="/en-us/2">macOS Ventura 13.1</a>`, "1 Jan 2020") + "</table>",
-		"https://support.apple.com/en-us/1": "<p>CVE-2026-11111</p><p>CVE-2026-11111</p>",
+	inner := zipOf(t, map[string]string{
+		"cves/2026/1xxx/CVE-2026-1.json": record("apple", "PUBLISHED", "CVE-2026-1", `[{"vendor":"Apple","product":"macOS","versions":[{"version":"0","status":"affected","lessThan":"26.7"},{"version":"0","status":"affected","lessThan":"15.7.1 (a)"}]},{"vendor":"Apple","product":"Safari","versions":[{"version":"0","status":"affected","lessThan":"26.7"}]}]`),
+		"cves/2026/1xxx/CVE-2026-2.json": record("openssl", "PUBLISHED", "CVE-2026-2", `[{"vendor":"OpenSSL","product":"OpenSSL","defaultStatus":"unaffected","versions":[{"version":"3.5.0","status":"affected","lessThan":"3.5.5"},{"version":"3.5.5","status":"unaffected"}]}]`),
+		"cves/2026/1xxx/CVE-2026-3.json": record("GitHub_M", "PUBLISHED", "CVE-2026-3", `[{"vendor":"git","product":"git","versions":[{"status":"affected","version":">= 2.47.0, < 2.47.2"},{"status":"affected","version":"<= 2.40.3"},{"status":"affected","version":"= 2.48.0"},{"status":"affected","version":"some builds"}]}]`),
+		"cves/2026/1xxx/CVE-2026-4.json": record("apple", "REJECTED", "CVE-2026-4", `[{"vendor":"Apple","product":"macOS","versions":[{"version":"0","status":"affected","lessThan":"26.7"}]}]`),
+		// Another authority's account of the same product is not Apple's.
+		"cves/2026/1xxx/CVE-2026-5.json": record("mitre", "PUBLISHED", "CVE-2026-5", `[{"vendor":"Apple","product":"macOS","versions":[{"version":"0","status":"affected","lessThan":"26.7"}]}]`),
+		"cves/delta.json":                `{"changes":["apple"]}`,
+		// The spellings older records use.
+		"cves/2018/1xxx/CVE-2018-1.json": record("openssl", "PUBLISHED", "CVE-2018-1", `[{"vendor":"OpenSSL","product":"OpenSSL","versions":[{"status":"affected","version":"Fixed in OpenSSL 1.0.2u (Affected 1.0.2-1.0.2t)"}]}]`),
+		"cves/2019/1xxx/CVE-2019-1.json": record("php", "PUBLISHED", "CVE-2019-1", `[{"vendor":"PHP Group","product":"PHP","versions":[{"status":"affected","version":"7.3.x","lessThan":"7.3.29"},{"status":"affected","version":"7.2.x below 7.2.21"}]}]`),
 	})
-	if r := one(t, apple, "macos", "CVE-2026-11111"); r.Introduced != "26.0" || r.Fixed != "26.7.1" || len(apple.Releases) != 2 {
-		t.Fatalf("%+v %+v", apple.Records, apple.Releases)
+	asset := "https://github.com/CVEProject/cvelistV5/releases/download/cve_x/2026-12-27_all_CVEs_at_midnight.zip.zip"
+	d := fetch(t, "cve", map[string]string{
+		"https://api.github.com/repos/CVEProject/cvelistV5/releases/latest": `{"tag_name":"cve_x","assets":[{"name":"2026-12-27_all_CVEs_at_midnight.zip.zip","browser_download_url":"` + asset + `"}]}`,
+		asset: zipOf(t, map[string]string{"cves.zip": inner}),
+	})
+	var got []string
+	for _, r := range d.Records {
+		got = append(got, strings.Join([]string{r.Package, r.ID, r.Introduced, r.Fixed, r.LastAffected}, "|"))
 	}
+	slices.Sort(got)
+	want := []string{
+		"git|CVE-2026-3|2.47.0|2.47.2|", "git|CVE-2026-3|2.48.0||2.48.0", "git|CVE-2026-3|||2.40.3",
+		"macos|CVE-2026-1||15.7.1|", "macos|CVE-2026-1||26.7|", "openssl|CVE-2026-2|3.5.0|3.5.5|",
+		"openssl|CVE-2018-1|1.0.2|1.0.2u|", "php|CVE-2019-1|7.2.0|7.2.21|", "php|CVE-2019-1|7.3.0|7.3.29|",
+	}
+	slices.Sort(want)
+	if !slices.Equal(got, want) || len(d.Releases) != 2 || !strings.Contains(d.Window, "1 version entries") {
+		t.Fatalf("%v %v %q", got, d.Releases, d.Window)
+	}
+
 }
 
 func TestEnrichmentFeeds(t *testing.T) {
@@ -331,13 +359,6 @@ func TestPlanAndList(t *testing.T) {
 	}
 	if got := store.List(); !slices.Equal(got, []string{"debian:trixie", "npm-tools"}) {
 		t.Fatalf("list: %v", got)
-	}
-}
-
-func TestAppleKeepsAReleaseWhosePageFails(t *testing.T) {
-	d := fetch(t, "apple", map[string]string{"https://support.apple.com/en-us/100100": `<table><tr><td><a href="https://support.apple.com/en-us/404">macOS Tahoe 26.7</a></td><td>Macs</td><td>1 Dec 2026</td></tr></table>`})
-	if len(d.Releases) != 1 || len(d.Gaps) != 1 {
-		t.Fatalf("the gap must be recorded: %+v %v", d.Releases, d.Gaps)
 	}
 }
 

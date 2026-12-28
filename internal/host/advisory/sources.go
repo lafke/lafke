@@ -18,17 +18,17 @@ func Plan(o inventory.OS) []string {
 	}
 	switch o.Family {
 	case "darwin":
-		ids = append(ids, "apple")
+		ids = append(ids, "cve")
 	case "windows":
 		ids = append(ids, "msrc")
 	}
 	return append(ids, "nodejs", "go", "npm-tools", "dotnet", "eol", "kev", "epss", "nvd")
 }
 
-// OptIn reports a source that is downloaded only when asked for by name. Apple's
-// website terms restrict automated access, and its advisories are only published as
-// pages on that site.
-func OptIn(id string) bool { return id == "apple" }
+// Large reports a feed that is not downloaded unless the system needs it or the user
+// names it: the CVE list is several hundred megabytes. macOS needs it for the operating
+// system; elsewhere it only adds upstream Python, PHP, OpenSSL and git installs.
+func Large(id string) bool { return id == "cve" }
 
 // DistroDataset is the vendor dataset for a Linux distribution, or "" when lafke has
 // no source for it.
@@ -106,8 +106,8 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 		err = f.dotnet(ctx, &d)
 	case "msrc":
 		err = f.msrc(ctx, &d)
-	case "apple":
-		err = f.apple(ctx, &d)
+	case "cve":
+		err = f.cve(ctx, &d)
 	case "eol":
 		err = f.eol(ctx, &d)
 	case "kev":

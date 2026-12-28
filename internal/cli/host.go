@@ -161,7 +161,7 @@ func newHostDBCommand(opts *options) *cobra.Command {
 		Long: `Download public advisory feeds into the local database. Which feeds are asked
 for follows from the operating system; the requests carry nothing about installed
 software. A feed that fails keeps its previous copy. --source selects feeds by
-name, such as debian:trixie, ubuntu:24.04, msrc or kev.`,
+name, such as debian:trixie, ubuntu:24.04, msrc, cve or kev.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			net, err := hostNetwork(opts)
@@ -179,11 +179,10 @@ name, such as debian:trixie, ubuntu:24.04, msrc or kev.`,
 			ids := sources
 			if len(ids) == 0 {
 				for _, id := range advisory.Plan(collector.Platform(hostEnv())) {
-					if advisory.OptIn(id) {
-						fmt.Fprintf(out, "%-16s skipped: download it with --source %s after reading the terms in docs/host.md\n", id, id)
-						continue
-					}
 					ids = append(ids, id)
+				}
+				if !slices.Contains(ids, "cve") {
+					fmt.Fprintf(out, "%-16s skipped: add --source cve (several hundred MB) to check upstream Python, PHP, OpenSSL and git installs\n", "cve")
 				}
 			}
 			failed := 0

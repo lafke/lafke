@@ -71,8 +71,8 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	if err != nil {
 		m.loaded[id] = nil
 		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update"
-		if advisory.OptIn(id) {
-			detail = "not downloaded; it is opt-in: lafke host db update --source " + id
+		if advisory.Large(id) {
+			detail = "not downloaded; it is large and optional: lafke host db update --source " + id
 		}
 		if errors.Is(err, advisory.ErrCorrupt) {
 			status, detail = inventory.StatusFailed, "damaged; run lafke host db update"
@@ -395,6 +395,28 @@ func sources(c inventory.Component) (dataset string, packages []string) {
 	return "", nil
 }
 
+// cveTool matches an upstream install against the records its project publishes. The
+// feed is large and optional outside macOS, so without it the tool is unchecked.
+func (m *matcher) cveTool(c inventory.Component) {
+	if m.dataset(cveData, m.inv.OS.Family == "darwin") == nil {
+		m.skip("no advisory source for this upstream install without the cve feed", c.Name+" "+c.Version)
+		return
+	}
+	name := c.Name
+	note := ""
+	if c.Origin == "homebrew" {
+		note = " (Homebrew may carry patches that the version does not show)"
+	}
+	m.evaluate(target{
+		dataset: cveData, ecosystem: upstream[name], version: c.Version, name: name, arch: c.Arch,
+		subject: "host:tool:" + name + "@" + c.Version, platform: m.inv.OS.ID,
+		evidence: fmt.Sprintf("%s (%s), upstream version%s", c.Evidence, c.Origin, note), paths: c.Paths,
+		remedy: func(fixed string) string {
+			return fmt.Sprintf("Update %s to %s or later, or remove this installation.", name, fixed)
+		},
+	}, m.cveRecords(name, c.Version))
+}
+
 func (m *matcher) tools() {
 	for _, c := range m.inv.Components {
 		if c.Kind != inventory.KindTool {
@@ -406,6 +428,10 @@ func (m *matcher) tools() {
 		// The distribution backports fixes without changing the upstream version, so its
 		// packages are judged by its advisories only.
 		if strings.HasPrefix(c.Origin, inventory.SystemOrigin) {
+			continue
+		}
+		if upstream[c.Name] != "" {
+			m.cveTool(c)
 			continue
 		}
 		id, pkgs := sources(c)

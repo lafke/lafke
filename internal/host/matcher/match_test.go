@@ -243,20 +243,71 @@ func TestWindowsCumulativeUpdates(t *testing.T) {
 }
 
 func TestMacOS(t *testing.T) {
-	d := set("apple",
-		advisory.Record{Package: "macos", ID: "CVE-1", Status: advisory.Fixed, Introduced: "26.0", Fixed: "26.7"},
-		advisory.Record{Package: "macos", ID: "CVE-2", Status: advisory.Fixed, Introduced: "15.0", Fixed: "15.7"},
-		advisory.Record{Package: "macos", ID: "CVE-3", Status: advisory.Fixed, Introduced: "26.0", Fixed: "26.2"},
+	rec := func(id, fixed, published string) advisory.Record {
+		return advisory.Record{Package: "macos", ID: id, Status: advisory.Fixed, Fixed: fixed, Published: published}
+	}
+	d := set("cve",
+		rec("CVE-1", "26.7", "2026-12-01"), rec("CVE-1", "15.7", "2026-12-01"),
+		// Fixed within the running line.
+		rec("CVE-2", "26.1", "2026-10-01"),
+		// Named only for an older line, and published before macOS 26 existed.
+		rec("CVE-3", "15.4", "2025-03-31"),
+		// Named only for an older line, published after it: nothing says.
+		rec("CVE-4", "15.7", "2026-06-01"),
 	)
-	d.Releases = []advisory.Release{{Version: "26.7.1", Date: "2026-12-21"}, {Version: "26.7", Date: "2026-12-01"}, {Version: "15.7", Date: "2026-12-01"}}
+	d.Releases = []advisory.Release{{Version: "26", Date: "2025-09-15"}, {Version: "26.7.1", Date: "2026-12-21"}, {Version: "26.7", Date: "2026-12-01"}, {Version: "15.7", Date: "2026-12-01"}}
 	inv := inventory.Inventory{OS: inventory.OS{Family: "darwin", ID: "macos", Version: "26.2", Arch: "arm64"}}
 	r := matcher.Match(inv, loader(nil, d), now)
-	want := []string{"host:security-update-missing host:macos:macos@26.2", "known-vulnerability:CVE-1 host:macos:macos@26.2"}
+	want := []string{
+		"host:security-update-missing host:macos:macos@26.2",
+		"host:undetermined:macos-release-line host:macos:macos@26.2",
+		"known-vulnerability:CVE-1 host:macos:macos@26.2",
+	}
 	if got := keys(r); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)
+	}
+	if f := get(t, r, "host:undetermined:macos-release-line"); !strings.Contains(f.Detail, "CVE-4") || strings.Contains(f.Detail, "CVE-3") {
+		t.Fatal(f.Detail)
 	}
 	inv.OS.Version = "14.0"
 	if got := checkStatus(matcher.Match(inv, loader(nil, d), now), "vulnerabilities:os"); len(got) != 1 {
 		t.Fatalf("%v", got)
+	}
+}
+
+func TestUpstreamInstallsAgainstCVERecords(t *testing.T) {
+	d := set("cve",
+		advisory.Record{Package: "openssl", ID: "CVE-1", Status: advisory.Fixed, Introduced: "1.1.1", Fixed: "1.1.1za"},
+		advisory.Record{Package: "python", ID: "CVE-2", Status: advisory.Fixed, Introduced: "3.13.0a1", Fixed: "3.13.0rc2"},
+		advisory.Record{Package: "php", ID: "CVE-3", Status: advisory.Fixed, Introduced: "8.3.0", Fixed: "8.3.8", Default: true},
+		advisory.Record{Package: "php", ID: "CVE-4", Status: advisory.Fixed, Introduced: "8.3.0", Fixed: "8.3.8", OS: "windows"},
+	)
+	tool := func(name, version string) inventory.Component {
+		return inventory.Component{Kind: inventory.KindTool, Ecosystem: "tool", Name: name, Version: version, Origin: "manual", Evidence: "test"}
+	}
+	match := func(c inventory.Component) []string {
+		return keys(matcher.Match(inventory.Inventory{OS: debian, Components: []inventory.Component{c}}, loader(nil, d), now))
+	}
+	for _, c := range []struct {
+		name, version string
+		want          []string
+	}{
+		{"openssl", "1.1.1w", []string{"known-vulnerability:CVE-1 host:tool:openssl@1.1.1w"}},
+		{"openssl", "1.1.1zb", nil},
+		{"python", "3.13.0b3", []string{"known-vulnerability:CVE-2 host:tool:python@3.13.0b3"}},
+		{"python", "3.13.0", nil},
+		{"php", "8.3.7", []string{"known-vulnerability:CVE-3 host:tool:php@8.3.7"}},
+		{"php", "8.3.8", nil},
+		// An unlisted older line of a publisher that counts unlisted versions.
+		{"php", "7.4.33", []string{"host:undetermined:CVE-3 host:tool:php@7.4.33"}},
+	} {
+		if got := match(tool(c.name, c.version)); !slices.Equal(got, c.want) {
+			t.Errorf("%s %s: %v", c.name, c.version, got)
+		}
+	}
+	// Without the optional feed the tool is unchecked, not clean.
+	r := matcher.Match(inventory.Inventory{OS: debian, Components: []inventory.Component{tool("git", "2.40.0")}}, loader(nil), now)
+	if len(checkStatus(r, "vulnerabilities:unmatched")) != 1 {
+		t.Fatalf("%+v", r.Checks)
 	}
 }

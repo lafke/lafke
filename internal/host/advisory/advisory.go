@@ -36,6 +36,12 @@ type Record struct {
 	CVSS     float64 `json:"cv,omitempty"`
 	Vector   string  `json:"vec,omitempty"`
 	Note     string  `json:"n,omitempty"`
+	// Published is the day the record was published, YYYY-MM-DD.
+	Published string `json:"pub,omitempty"`
+	// Default marks a record whose publisher treats unlisted versions as affected.
+	Default bool `json:"da,omitempty"`
+	// OS limits the record to one operating system family.
+	OS string `json:"os,omitempty"`
 }
 
 // Score is a CVSS rating of a CVE from NVD, used only to rate a vulnerability another

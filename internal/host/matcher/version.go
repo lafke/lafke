@@ -22,6 +22,10 @@ func Compare(ecosystem, a, b string) (order int, ok bool) {
 		return compareRPM(a, b, true)
 	case "apk":
 		return compareAPK(a, b)
+	case "pypi":
+		return comparePEP440(a, b)
+	case "openssl":
+		return compareOpenSSL(a, b)
 	}
 	return compareSemver(a, b)
 }

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -179,8 +180,8 @@ func TestSecurityScansHostOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-// Apple's pages are fetched only when named.
-func TestHostDBUpdateLeavesOptInSourcesOut(t *testing.T) {
+// macOS is judged by the CVE list, and nothing is ever asked of Apple's website.
+func TestHostDBUpdateNeverAsksApple(t *testing.T) {
 	fakeHost(t)
 	t.Cleanup(cli.SetHostEnv(system.Env{GOOS: "darwin", GOARCH: "arm64", Root: t.TempDir()}))
 	var asked []string
@@ -189,8 +190,8 @@ func TestHostDBUpdateLeavesOptInSourcesOut(t *testing.T) {
 		return nil, errors.New("blocked")
 	})))
 	out, err := runCLIErr(t, "host", "db", "update")
-	if err == nil || !strings.Contains(out, "apple            skipped") {
-		t.Fatalf("err = %v\n%s", err, out)
+	if err == nil || !strings.Contains(out, "cve") || !slices.Contains(asked, "api.github.com") {
+		t.Fatalf("err = %v %v\n%s", err, asked, out)
 	}
 	for _, host := range asked {
 		if strings.HasSuffix(host, "apple.com") {

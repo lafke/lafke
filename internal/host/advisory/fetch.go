@@ -11,6 +11,7 @@ import (
 	"io"
 	"net/http"
 	"os"
+	"slices"
 	"strings"
 	"time"
 )
@@ -37,8 +38,12 @@ func NewFetcher() *Fetcher {
 	}
 }
 
+// GitHub serves release assets from its own content hosts.
+var assetHosts = []string{"release-assets.githubusercontent.com", "objects.githubusercontent.com"}
+
 func sameHost(req *http.Request, via []*http.Request) error {
-	if len(via) >= 5 || req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host {
+	asset := len(via) > 0 && via[0].URL.Host == "github.com" && slices.Contains(assetHosts, req.URL.Host)
+	if len(via) >= 5 || req.URL.Scheme != "https" || req.URL.Host != via[0].URL.Host && !asset {
 		return fmt.Errorf("refusing redirect to %s", req.URL.Redacted())
 	}
 	return nil
@@ -91,8 +96,12 @@ func (f *Fetcher) try(ctx context.Context, method, url string, body []byte) (*os
 	if err != nil {
 		return nil, false, err
 	}
-	n, err := io.Copy(tmp, io.LimitReader(res.Body, maxDownload+1))
-	if err == nil && n > maxDownload {
+	limit := int64(maxDownload)
+	if strings.HasPrefix(url, cveAssetPrefix) {
+		limit = maxCVEArchive
+	}
+	n, err := io.Copy(tmp, io.LimitReader(res.Body, limit+1))
+	if err == nil && n > limit {
 		err = errors.New("response too large")
 	}
 	if err == nil {
