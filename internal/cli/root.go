@@ -210,10 +210,14 @@ func redirectOutput(opts *options, root *cobra.Command) {
 			return err
 		}
 	}
-	wrap(root)
-	for _, cmd := range root.Commands() {
+	var walk func(*cobra.Command)
+	walk = func(cmd *cobra.Command) {
 		wrap(cmd)
+		for _, sub := range cmd.Commands() {
+			walk(sub)
+		}
 	}
+	walk(root)
 }
 
 // reportLocation is the file SARIF results point at: the project's lockfile, relative to

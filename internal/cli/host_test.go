@@ -348,3 +348,13 @@ func TestHostDBRollback(t *testing.T) {
 		t.Fatalf("status: %s", got)
 	}
 }
+
+// --output is a global flag, so commands below host honor it too.
+func TestOutputReachesNestedCommands(t *testing.T) {
+	fakeHost(t)
+	out := filepath.Join(t.TempDir(), "snapshot.json")
+	if got := string(runCLI(t, "host", "snapshot", "--output", out)); strings.Contains(got, "\"version\"") {
+		t.Fatalf("stdout: %s", got)
+	}
+	runCLI(t, "host", "diff", out, out)
+}
