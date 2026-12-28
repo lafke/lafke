@@ -348,9 +348,9 @@ func TestLibraries(t *testing.T) {
 	}}
 	r := matcher.Match(inv, data, now)
 	want := []string{
-		"known-vulnerability:CVE-1 host:pypi:pyyaml@5.3.1",
-		"known-vulnerability:CVE-2 host:golang:stdlib@v1.26.1",
-		"known-vulnerability:CVE-3 host:maven:org.apache.logging.log4j:log4j-core@2.14.1",
+		"known-vulnerability:CVE-1 pkg:pypi/pyyaml@5.3.1",
+		"known-vulnerability:CVE-2 pkg:golang/stdlib@v1.26.1",
+		"known-vulnerability:CVE-3 pkg:maven/org.apache.logging.log4j/log4j-core@2.14.1",
 	}
 	if got := keys(r); !slices.Equal(got, want) {
 		t.Fatalf("got %v", got)

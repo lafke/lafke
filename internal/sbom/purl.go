@@ -1,7 +1,9 @@
 package sbom
 
 import (
+	"maps"
 	"net/url"
+	"slices"
 	"strings"
 
 	"github.com/lafke/lafke/pkg/lockfile"
@@ -55,6 +57,12 @@ func PURL(a lockfile.Artifact) string {
 	default:
 		return ""
 	}
+	return PackageURL(typ, path, a.Version, nil)
+}
+
+// PackageURL assembles a Package URL from its parts, percent-encoding each one, or
+// returns "" without a name. Qualifiers with an empty value are left out.
+func PackageURL(typ string, path []string, version string, qualifiers map[string]string) string {
 	if len(path) == 0 || path[0] == "" {
 		return ""
 	}
@@ -66,9 +74,18 @@ func PURL(a lockfile.Artifact) string {
 		b.WriteByte('/')
 		b.WriteString(escape(seg))
 	}
-	if a.Version != "" {
+	if version != "" {
 		b.WriteByte('@')
-		b.WriteString(escape(a.Version))
+		b.WriteString(escape(version))
+	}
+	separator := byte('?')
+	for _, k := range slices.Sorted(maps.Keys(qualifiers)) {
+		if qualifiers[k] == "" {
+			continue
+		}
+		b.WriteByte(separator)
+		separator = '&'
+		b.WriteString(k + "=" + escape(qualifiers[k]))
 	}
 	return b.String()
 }

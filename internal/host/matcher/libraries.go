@@ -61,7 +61,7 @@ func (m *matcher) libraries() {
 		}
 		m.evaluate(target{
 			dataset: id, ecosystem: libraryOrder[c.Ecosystem], version: version, name: c.Name,
-			subject: "host:" + key, arch: c.Arch, evidence: c.Evidence, paths: paths,
+			subject: inventory.PURL(c, m.inv.OS), arch: c.Arch, evidence: c.Evidence, paths: paths,
 			remedy: func(fixed string) string {
 				return fmt.Sprintf("Update the %s dependency %s to %s or later and rebuild.", c.Ecosystem, c.Name, fixed)
 			},
