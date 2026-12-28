@@ -5,6 +5,7 @@ import (
 	"encoding/xml"
 	"errors"
 	"io"
+	"iter"
 	"strconv"
 	"strings"
 )
@@ -61,7 +62,7 @@ func (f *Fetcher) suse(ctx context.Context, d *Dataset, release string) error {
 	if release == "tumbleweed" {
 		name = "opensuse.tumbleweed"
 	}
-	var records []Record
+	var records iter.Seq[Record]
 	err := f.reading(ctx, suseOVALURL+name+"-affected.xml.bz2", func(r io.Reader) error {
 		var err error
 		records, err = readSUSEOVAL(r)
@@ -70,7 +71,7 @@ func (f *Fetcher) suse(ctx context.Context, d *Dataset, release string) error {
 	if err != nil {
 		return err
 	}
-	for _, rec := range records {
+	for rec := range records {
 		d.add(rec)
 	}
 	return nil
@@ -87,18 +88,29 @@ type suseElement struct {
 	} `xml:"evr"`
 }
 
-func readSUSEOVAL(r io.Reader) ([]Record, error) {
+// readSUSEOVAL reads the whole file before it returns any record. A release has
+// hundreds of thousands, so they are built one at a time, from shared strings.
+func readSUSEOVAL(r io.Reader) (iter.Seq[Record], error) {
 	dec := xml.NewDecoder(r)
-	var out []Record
-	// A fixed build's version is in a state its test names, both after the definitions.
-	type pending struct {
-		rec  Record
-		test string
+	names := map[string]string{}
+	shared := func(s string) string {
+		if v, ok := names[s]; ok {
+			return v
+		}
+		s = strings.Clone(s)
+		names[s] = s
+		return s
 	}
-	var waiting []pending
+	// A fixed build's version is in a state its test names, both after the definitions.
+	type build struct{ pkg, test string }
+	type entry struct {
+		rec      Record
+		affected []string
+		fixed    []build
+	}
+	var entries []entry
 	tests, states := map[string]string{}, map[string]string{}
 	wanted := map[string]bool{}
-	definitions := 0
 	for {
 		token, err := dec.Token()
 		if errors.Is(err, io.EOF) {
@@ -140,7 +152,6 @@ func readSUSEOVAL(r io.Reader) ([]Record, error) {
 		if def.Class != "vulnerability" || !strings.HasPrefix(id, "CVE-") {
 			continue
 		}
-		definitions++
 		affected, fixed := map[string]bool{}, map[string]string{}
 		for _, c := range def.Criteria {
 			c.packages(affected, fixed)
@@ -149,32 +160,44 @@ func readSUSEOVAL(r io.Reader) ([]Record, error) {
 		if affected["kernel-source"] {
 			affected["kernel-default"], affected["kernel-rt"], affected["kernel-64kb"] = true, true, true
 		}
-		rec := Record{ID: id, Status: Open, Severity: severityName(def.Metadata.Advisory.Severity)}
+		e := entry{rec: Record{ID: id, Severity: severityName(def.Metadata.Advisory.Severity)}}
 		for _, c := range def.Metadata.Advisory.CVE {
 			if strings.HasPrefix(c.Text, id+" at SUSE") {
 				score, vector, _ := strings.Cut(c.CVSS, "/")
-				rec.CVSS, _ = strconv.ParseFloat(score, 64)
-				rec.Vector = vector
+				e.rec.CVSS, _ = strconv.ParseFloat(score, 64)
+				e.rec.Vector = shared(vector)
 			}
 		}
 		for pkg := range affected {
-			rec.Package = SourceKey(pkg)
-			out = append(out, rec)
+			e.affected = append(e.affected, shared(SourceKey(pkg)))
 		}
-		rec.Status = Fixed
 		for pkg, test := range fixed {
-			rec.Package, wanted[test] = pkg, true
-			waiting = append(waiting, pending{rec, test})
+			test = shared(test)
+			wanted[test] = true
+			e.fixed = append(e.fixed, build{shared(pkg), test})
 		}
+		entries = append(entries, e)
 	}
-	if definitions == 0 {
+	if len(entries) == 0 {
 		return nil, errors.New("no definition could be read; the format may have changed")
 	}
-	for _, p := range waiting {
-		// A test without an upper bound names no fixed version.
-		if p.rec.Fixed = states[tests[p.test]]; p.rec.Fixed != "" {
-			out = append(out, p.rec)
+	return func(yield func(Record) bool) {
+		for _, e := range entries {
+			rec := e.rec
+			rec.Status = Open
+			for _, pkg := range e.affected {
+				if rec.Package = pkg; !yield(rec) {
+					return
+				}
+			}
+			rec.Status = Fixed
+			for _, b := range e.fixed {
+				rec.Package = b.pkg
+				// A test without an upper bound names no fixed version.
+				if rec.Fixed = states[tests[b.test]]; rec.Fixed != "" && !yield(rec) {
+					return
+				}
+			}
 		}
-	}
-	return out, nil
+	}, nil
 }

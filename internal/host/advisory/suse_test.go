@@ -46,7 +46,7 @@ func TestReadSUSEOVAL(t *testing.T) {
 		t.Fatal(err)
 	}
 	var names []string
-	for _, r := range records {
+	for r := range records {
 		names = append(names, r.Package)
 		status, fix := Open, ""
 		if r.Package == "libfixed-devel" {
