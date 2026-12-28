@@ -268,3 +268,11 @@ func (e Env) Display(path string) string {
 
 // Denied reports a permission error.
 func Denied(err error) bool { return errors.Is(err, fs.ErrPermission) }
+
+// ReadLink returns the target of a symbolic link without following it.
+func (e Env) ReadLink(name string) (string, error) {
+	if e.Image != nil {
+		return e.Image.ReadLink(imagePath(name))
+	}
+	return os.Readlink(e.Real(name))
+}

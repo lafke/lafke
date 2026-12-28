@@ -19,6 +19,8 @@ type Scan struct {
 	Data       []DataSource `json:"data"`
 	// Files are the built files an artifact analysis read.
 	Files []ArtifactFile `json:"files,omitempty"`
+	// Runtime is set when running processes were inspected.
+	Runtime *Runtime `json:"runtime,omitempty"`
 }
 
 // ArtifactFile is one built file that was analyzed. Protections are what the file

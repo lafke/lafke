@@ -48,6 +48,9 @@ type Finding struct {
 	// Advisory is set by host findings: what was matched and on what evidence.
 	Advisory *Advisory `json:"advisory,omitempty"`
 
+	// Exposure is what the running system showed about the finding, when it was asked.
+	Exposure *Exposure `json:"exposure,omitempty"`
+
 	// Suppressed is set when the finding has been accepted. Suppressed findings stay in
 	// the report but do not count toward severity totals or --fail-on.
 	Suppressed *Suppression `json:"suppressed,omitempty"`

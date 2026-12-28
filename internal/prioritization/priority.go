@@ -110,6 +110,23 @@ func Rank(r finding.Report, c Context) Report {
 				item.Reasons = append(item.Reasons, "a fixed version is available")
 			}
 		}
+		if e := f.Exposure; e != nil {
+			// Observations raise priority. Not observing something never lowers it.
+			switch e.State {
+			case finding.RuntimeRunning:
+				item.Score += 12
+				item.Reasons = append(item.Reasons, "a process runs or has loaded the component")
+				if slices.ContainsFunc(e.Listeners, func(l finding.Listener) bool { return l.Scope != "loopback" }) {
+					item.Score += 10
+					item.Reasons = append(item.Reasons, "such a process listens beyond loopback; whether it can be reached is unknown")
+				}
+				if e.RestartPending {
+					item.Reasons = append(item.Reasons, "a process still runs a replaced file; restart it")
+				}
+			default:
+				item.Reasons = append(item.Reasons, "running: "+e.State)
+			}
+		}
 		if f.Suppressed != nil {
 			item.Score = 0
 			item.Reasons = append(item.Reasons, "accepted finding; excluded from actionable priority")

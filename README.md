@@ -65,6 +65,7 @@ lafke sast .                 # find vulnerabilities in your source
 lafke security . --format sarif
 lafke host db update         # download advisories for this machine
 lafke host                   # vulnerable software and risky settings
+lafke host --runtime --prioritize  # what is running and listening, most urgent first
 lafke artifact ./dist        # vulnerable dependencies in built files
 lafke rootfs ./rootfs         # an unpacked root file system
 ```

@@ -49,6 +49,37 @@ The report's `scan.status` is `complete`, `partial` (something is unsupported) o
 clean unless the status is `complete`. JSON reports follow
 [`host-report.schema.json`](../schemas/host-report.schema.json).
 
+## Runtime exposure (Linux)
+
+`lafke host --runtime` also reads `/proc`: running processes, their executables and
+mapped libraries, listening sockets, systemd units and container IDs. Each
+vulnerability finding then carries what was observed about its component:
+
+| State | Meaning |
+|---|---|
+| `running` | a process runs or has loaded a file of the component (or it is the running kernel) |
+| `not-observed` | every process was readable and none used it at that moment |
+| `unknown` | some processes could not be read, or the component's files are not known |
+
+None of these says more than it observed:
+
+- `running` does not mean the vulnerable code runs or can be attacked.
+- `not-observed` does not mean safe. The program may start later, or be started on
+  demand.
+- A listener's scope (`loopback`, `all-interfaces`, `address`) is its bind address.
+  Whether a firewall or router lets anyone reach it is not checked, and nothing is
+  sent to any port.
+- Without root, other users' processes cannot be read; the scan says how many.
+- Processes in another mount namespace (containers) are not attributed to host
+  packages.
+- `restartPending` means a process still maps a file that was replaced, so an update
+  has not taken effect there.
+
+Command lines and environments are never read. With `--prioritize`, a running
+component and a listener beyond loopback raise a finding's score; the severity is
+unchanged and nothing observed lowers a score. macOS and Windows are not supported
+yet and are reported as unchecked.
+
 | Exit status | Meaning |
 |---|---|
 | 0 | No unaccepted finding at or above `--fail-on` (default `high`). Parts may be unchecked. |

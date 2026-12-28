@@ -170,7 +170,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			}
 			var hostScan *finding.Scan
 			if scanHost {
-				hostReport, e := runHostScan(cmd.Context(), false, false)
+				hostReport, e := runHostScan(cmd.Context(), false, false, false)
 				if e != nil {
 					return opErr(e)
 				}

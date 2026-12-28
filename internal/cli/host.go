@@ -46,17 +46,17 @@ func removeHostData() error {
 	return err
 }
 
-func runHostScan(ctx context.Context, vulnerabilities, misconfigurations bool) (finding.Report, error) {
+func runHostScan(ctx context.Context, vulnerabilities, misconfigurations, runtime bool) (finding.Report, error) {
 	store, err := hostStore()
 	if err != nil {
 		return finding.Report{}, err
 	}
 	return host.Scan(ctx, host.Options{Vulnerabilities: vulnerabilities, Misconfigurations: misconfigurations,
-		Env: hostEnv(), Store: store, Now: time.Now().UTC()}), nil
+		Runtime: runtime, Env: hostEnv(), Store: store, Now: time.Now().UTC()}), nil
 }
 
 func newHostCommand(opts *options) *cobra.Command {
-	var vulnerabilities, misconfigurations, prioritize bool
+	var vulnerabilities, misconfigurations, prioritize, runtime bool
 	var failOn string
 	cmd := &cobra.Command{
 		Use:   "host",
@@ -87,7 +87,7 @@ Accepted findings are read only from the file named by --exceptions.`,
 			if prioritize && format != "text" && format != "" && format != "json" {
 				return opErr(fmt.Errorf("--prioritize supports --format text or json"))
 			}
-			report, err := runHostScan(cmd.Context(), vulnerabilities, misconfigurations)
+			report, err := runHostScan(cmd.Context(), vulnerabilities, misconfigurations, runtime)
 			if err != nil {
 				return opErr(err)
 			}
@@ -119,6 +119,7 @@ Accepted findings are read only from the file named by --exceptions.`,
 	}
 	cmd.Flags().BoolVar(&vulnerabilities, "vulnerabilities", false, "check installed software against advisories (both checks run when neither flag is given)")
 	cmd.Flags().BoolVar(&misconfigurations, "misconfigurations", false, "check security settings")
+	cmd.Flags().BoolVar(&runtime, "runtime", false, "relate findings to running processes and listening ports (Linux)")
 	cmd.Flags().BoolVar(&prioritize, "prioritize", false, "order findings by severity and exploitation signals (text or json)")
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
 	cmd.AddCommand(newHostDBCommand(opts))

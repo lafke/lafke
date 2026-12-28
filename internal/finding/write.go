@@ -64,6 +64,12 @@ func WriteText(w io.Writer, r Report) {
 		for _, d := range s.Data {
 			fmt.Fprintf(w, "  data %s, downloaded %s\n", d.ID, d.FetchedAt)
 		}
+		if rt := s.Runtime; rt != nil {
+			fmt.Fprintf(w, "  runtime: %d processes read, %d not readable\n", rt.Processes, rt.Unreadable)
+			for _, l := range rt.Listeners {
+				fmt.Fprintf(w, "  listening %s\n", l.describe())
+			}
+		}
 	}
 
 	for _, f := range r.Findings {
@@ -86,6 +92,9 @@ func WriteText(w io.Writer, r Report) {
 		}
 		if f.Remediation != "" {
 			fmt.Fprintf(w, "  fix      %s\n", f.Remediation)
+		}
+		if e := f.Exposure; e != nil {
+			fmt.Fprintf(w, "  runtime  %s\n", e.describe())
 		}
 		if a := f.Advisory; a != nil {
 			if risk := a.risk(); risk != "" {

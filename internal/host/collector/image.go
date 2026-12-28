@@ -5,8 +5,11 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"maps"
 	"path"
+	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/lafke/lafke/internal/host/inventory"
@@ -61,11 +64,17 @@ func readImageRPM(env system.Env, dir string, inv *inventory.Inventory) error {
 // Owned lists the files that the image's operating system packages installed. Their
 // versions are the distribution's, with its backported fixes, so what they contain
 // must not be judged by upstream advisories.
-func Owned(_ context.Context, env system.Env) []string {
-	var out []string
-	add := func(name string) {
+func Owned(ctx context.Context, env system.Env) []string {
+	return slices.Sorted(maps.Keys(PackageFiles(ctx, env)))
+}
+
+// PackageFiles maps each file an operating system package installed to the
+// package's name. It is empty where no file list can be read.
+func PackageFiles(_ context.Context, env system.Env) map[string]string {
+	out := map[string]string{}
+	add := func(name, pkg string) {
 		if name != "" {
-			out = append(out, path.Clean("/"+name))
+			out[path.Clean("/"+name)] = pkg
 		}
 	}
 	lines := func(name string, f func(string)) {
@@ -78,33 +87,45 @@ func Owned(_ context.Context, env system.Env) []string {
 		}
 	}
 	for _, list := range env.Glob("/var/lib/dpkg/info/*.list") {
-		lines(list, add)
+		// "name.list", or "name:arch.list" for a co-installable package.
+		pkg, _, _ := strings.Cut(strings.TrimSuffix(path.Base(filepath.ToSlash(list)), ".list"), ":")
+		lines(list, func(l string) { add(l, pkg) })
 	}
 	// Distroless images record files with their checksums instead.
 	for _, sums := range env.Glob("/var/lib/dpkg/status.d/*.md5sums") {
+		pkg := strings.TrimSuffix(path.Base(filepath.ToSlash(sums)), ".md5sums")
 		lines(sums, func(l string) {
 			if _, name, ok := strings.Cut(l, "  "); ok {
-				add(name)
+				add(name, pkg)
 			}
 		})
 	}
-	dir := ""
+	dir, pkg := "", ""
 	lines("/lib/apk/db/installed", func(l string) {
-		if v, ok := strings.CutPrefix(l, "F:"); ok {
+		if v, ok := strings.CutPrefix(l, "P:"); ok {
+			pkg = v
+		} else if v, ok := strings.CutPrefix(l, "F:"); ok {
 			dir = v
 		} else if v, ok := strings.CutPrefix(l, "R:"); ok {
-			add(path.Join(dir, v))
+			add(path.Join(dir, v), pkg)
 		}
 	})
 	for _, list := range env.Glob("/var/lib/pacman/local/*/files") {
-		lines(list, add)
+		// The directory is name-version-release.
+		name := path.Base(path.Dir(filepath.ToSlash(list)))
+		for range 2 {
+			if i := strings.LastIndex(name, "-"); i > 0 {
+				name = name[:i]
+			}
+		}
+		lines(list, func(l string) { add(l, name) })
 	}
 	for _, d := range []string{"/var/lib/rpm", "/usr/lib/sysimage/rpm"} {
 		// A database that cannot be read is reported when packages are collected.
 		if packages, err := rpmPackages(env, d, nil); err == nil && len(packages) > 0 {
 			for _, p := range packages {
 				for _, f := range p.Files {
-					add(f)
+					add(f, p.Name)
 				}
 			}
 			break

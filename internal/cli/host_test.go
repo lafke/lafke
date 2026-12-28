@@ -203,3 +203,25 @@ func TestHostDBUpdateNeverAsksApple(t *testing.T) {
 type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+func TestHostRuntime(t *testing.T) {
+	store := fakeHost(t)
+	saveAdvisories(t, store)
+	raw := runCLI(t, "host", "--runtime", "--vulnerabilities", "--format", "json", "--no-fail")
+	if err := schemas.Validate("host-report.schema.json", raw); err != nil {
+		t.Fatalf("%v\n%s", err, raw)
+	}
+	var report finding.Report
+	if err := json.Unmarshal(raw, &report); err != nil {
+		t.Fatal(err)
+	}
+	if report.Scan.Runtime == nil {
+		t.Fatal("no runtime summary")
+	}
+	// Nothing was readable on the fake host, so no component may be called unused.
+	for _, f := range report.Findings {
+		if f.Exposure != nil && f.Exposure.State != finding.RuntimeUnknown {
+			t.Errorf("%s: %+v", f.ID, f.Exposure)
+		}
+	}
+}
