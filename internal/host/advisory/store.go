@@ -257,6 +257,12 @@ func (s Store) Touch(id string, at time.Time) error {
 // Rollback swaps the current copy of a dataset with the previous one. The inputs of the
 // restored copy are forgotten, so the next update reads the source again.
 func (s Store) Rollback(id string) (Generation, error) {
+	// An update running at the same time would overwrite the swap.
+	unlock, err := s.Lock()
+	if err != nil {
+		return Generation{}, err
+	}
+	defer unlock()
 	m, err := s.manifest(id)
 	if err != nil {
 		return Generation{}, err

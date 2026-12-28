@@ -3,6 +3,7 @@ package cli_test
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -321,5 +322,29 @@ func TestRemediatePlansHostReport(t *testing.T) {
 	}
 	if !strings.Contains(plan, `"target": "3.5.1-2"`) {
 		t.Errorf("no target version: %s", plan)
+	}
+}
+
+func TestHostDBRollback(t *testing.T) {
+	store := fakeHost(t)
+	save := func(entries int) {
+		d := advisory.Dataset{ID: "debian:trixie", FetchedAt: time.Date(2026, 12, entries, 0, 0, 0, 0, time.UTC)}
+		for i := range entries {
+			d.Records = append(d.Records, advisory.Record{Package: "bash", ID: fmt.Sprintf("CVE-2026-%d", 1000+i), Status: "affected"})
+		}
+		if err := store.Save(d); err != nil {
+			t.Fatal(err)
+		}
+	}
+	save(1)
+	if _, err := runCLIErr(t, "host", "db", "rollback", "debian:trixie"); err == nil || !strings.Contains(err.Error(), "no previous copy") {
+		t.Fatalf("rollback of a first copy: %v", err)
+	}
+	save(2)
+	if got := string(runCLI(t, "host", "db", "rollback", "debian:trixie")); !strings.Contains(got, "1 entries") {
+		t.Fatalf("rollback: %s", got)
+	}
+	if got := string(runCLI(t, "host", "db", "status")); !strings.Contains(got, "previous copy: 2026-12-02T00:00:00Z, 2 entries") {
+		t.Fatalf("status: %s", got)
 	}
 }

@@ -306,10 +306,23 @@ lafke host db update                      # the feeds for this system
 lafke host db update --source kev         # one feed
 lafke host db update --source msrc:all    # every month Microsoft publishes
 lafke host db status
+lafke host db rollback ubuntu:24.04       # the copy the last update replaced
 lafke host db clear
 ```
 
 `db update` refuses to run in offline mode. A feed that fails keeps its previous copy.
+The previous copy is also kept when the new one has lost more than half of 100 or more
+entries, or its publisher now dates it over a day earlier; `--accept-shrink` takes it.
+
+| Stored | What it means |
+|---|---|
+| One current and one previous copy per feed | `db rollback` swaps them. |
+| A SHA-256 of each copy | A damaged file is detected. It does not prove who published it. |
+| `ETag` and `Last-Modified` of each download | An unchanged feed is not read again. Feeds from NVD, Microsoft and Rocky Linux are always read. |
+
+One process updates the database at a time. A second one fails at once; scans keep
+reading while an update runs.
+
 Lafke downloads each feed directly from its publisher and does not redistribute it.
 
 [Vulnerability data sources](data-sources.md) lists each feed, its license and what

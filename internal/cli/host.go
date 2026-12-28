@@ -218,12 +218,14 @@ func newHostDBCommand(opts *options) *cobra.Command {
 	db := &cobra.Command{Use: "db", Short: "Manage the local vulnerability database used by lafke host"}
 
 	var sources []string
+	var acceptShrink bool
 	update := &cobra.Command{
 		Use:   "update",
 		Short: "Download the advisories for this machine's operating system",
 		Long: `Download public advisory feeds into the local database. Which feeds are asked
 for follows from the operating system; the requests carry nothing about installed
-software. A feed that fails keeps its previous copy. --source selects feeds by
+software. A feed that fails keeps its previous copy, as does one that lost most
+of its entries or is older than the stored copy. --source selects feeds by
 name, such as debian:trixie, ubuntu:24.04, msrc, cve, osv:npm or kev.
 --source libraries selects every language ecosystem that lafke artifact,
 container and rootfs match against.`,
@@ -262,13 +264,19 @@ container and rootfs match against.`,
 				})
 			}
 			failed := 0
-			advisory.Update(cmd.Context(), hostFetcher(), store, ids, func(r advisory.Result) {
+			fetcher := hostFetcher()
+			fetcher.AcceptShrink = acceptShrink
+			advisory.Update(cmd.Context(), fetcher, store, ids, func(r advisory.Result) {
 				if r.Err != nil {
 					failed++
 					fmt.Fprintf(out, "%-16s failed: %v\n", r.ID, r.Err)
 					return
 				}
-				fmt.Fprintf(out, "%-16s %d entries\n", r.ID, r.Entries)
+				note := ""
+				if r.Unchanged {
+					note = ", unchanged"
+				}
+				fmt.Fprintf(out, "%-16s %d entries%s\n", r.ID, r.Entries, note)
 				if r.ID == "nvd" {
 					fmt.Fprintln(out, advisory.Policy(r.ID).Attribution)
 				}
@@ -280,6 +288,7 @@ container and rootfs match against.`,
 		},
 	}
 	update.Flags().StringArrayVar(&sources, "source", nil, "download only this feed (repeatable)")
+	update.Flags().BoolVar(&acceptShrink, "accept-shrink", false, "replace a copy even when the new one is much smaller or older")
 
 	status := &cobra.Command{
 		Use: "status", Short: "Show which advisories are downloaded and how old they are", Args: cobra.NoArgs,
@@ -315,6 +324,9 @@ container and rootfs match against.`,
 				default:
 					fmt.Fprintf(out, "%-16s %s, %d entries, %s, from %s\n", id, d.FetchedAt.Format(time.RFC3339), d.Len(), p.License, d.URL)
 				}
+				if g, ok := store.Previous(id); ok {
+					fmt.Fprintf(out, "%-16s previous copy: %s, %d entries\n", "", g.FetchedAt.Format(time.RFC3339), g.Entries)
+				}
 			}
 			for _, n := range notices {
 				fmt.Fprintln(out, n)
@@ -339,6 +351,25 @@ container and rootfs match against.`,
 		},
 	}
 
-	db.AddCommand(update, status, clear)
+	rollback := &cobra.Command{
+		Use: "rollback <source>", Short: "Restore the copy the last update replaced", Args: cobra.ExactArgs(1),
+		Long: `Swap the stored copy of one feed with the one the last update replaced, without
+using the network. Running it again swaps them back. The next host db update reads
+the source again.`,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			store, err := hostStore()
+			if err != nil {
+				return opErr(err)
+			}
+			g, err := store.Rollback(args[0])
+			if err != nil {
+				return opErr(fmt.Errorf("roll back %s: %w", args[0], err))
+			}
+			fmt.Fprintf(cmd.OutOrStdout(), "%-16s %s, %d entries\n", args[0], g.FetchedAt.Format(time.RFC3339), g.Entries)
+			return nil
+		},
+	}
+
+	db.AddCommand(update, status, rollback, clear)
 	return db
 }
