@@ -279,6 +279,29 @@ func TestGoAndToolPackages(t *testing.T) {
 	}
 }
 
+// The Go database leaves the module range open when the fix is not a module version.
+func TestGoCustomRanges(t *testing.T) {
+	entry := func(id, custom string) string {
+		return `{"id":"` + id + `","affected":[{"package":{"name":"stdlib","ecosystem":"Go"},
+		 "ranges":[{"type":"SEMVER","events":[{"introduced":"1.0.0"}]}],
+		 "ecosystem_specific":{"custom_ranges":[{"type":"ECOSYSTEM","events":[` + custom + `]}]}}]}`
+	}
+	d := fetch(t, "go", map[string]string{"https://osv-vulnerabilities.storage.googleapis.com/Go/all.zip": zipOf(t, map[string]string{
+		"GO-2026-1.json": entry("GO-2026-1", `{"introduced":"0"},{"fixed":"2.2.0"}`),
+		"GO-2026-2.json": entry("GO-2026-2", `{"introduced":"0"},{"fixed":"2026.01.final"}`),
+		"GO-2026-3.json": entry("GO-2026-3", `{"introduced":"0"}`),
+	})})
+	if r := one(t, d, "stdlib", "GO-2026-1"); r.Introduced != "1.0.0" || r.Fixed != "2.2.0" || r.Status != advisory.Fixed {
+		t.Fatalf("%+v", r)
+	}
+	// A version that cannot be ordered, or no end at all, leaves the range open.
+	for _, id := range []string{"GO-2026-2", "GO-2026-3"} {
+		if r := one(t, d, "stdlib", id); r.Introduced != "1.0.0" || r.Fixed != "" || r.Status != advisory.Open {
+			t.Fatalf("%+v", r)
+		}
+	}
+}
+
 func TestDotnetAndMSRC(t *testing.T) {
 	dotnet := fetch(t, "dotnet", map[string]string{
 		"https://builds.dotnet.microsoft.com/dotnet/release-metadata/releases-index.json": `{"releases-index":[{"channel-version":"8.0","eol-date":"2026-11-10","releases.json":"https://builds.dotnet.microsoft.com/8.json"},{"channel-version":"3.1","releases.json":"x"}]}`,

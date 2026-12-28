@@ -101,6 +101,15 @@ func parseOSV(raw []byte) (osvRecord, error) {
 	return r, err
 }
 
+type osvRange struct {
+	Type   string `json:"type"`
+	Events []struct {
+		Introduced   string `json:"introduced"`
+		Fixed        string `json:"fixed"`
+		LastAffected string `json:"last_affected"`
+	} `json:"events"`
+}
+
 type osvRecord struct {
 	ID        string   `json:"id"`
 	Aliases   []string `json:"aliases"`
@@ -119,18 +128,14 @@ type osvRecord struct {
 		} `json:"package"`
 		// Versions is decoded only where there is no range: it is the bulk of a
 		// distribution's export.
-		Versions json.RawMessage `json:"versions"`
-		Ranges   []struct {
-			Type   string `json:"type"`
-			Events []struct {
-				Introduced   string `json:"introduced"`
-				Fixed        string `json:"fixed"`
-				LastAffected string `json:"last_affected"`
-			} `json:"events"`
-		} `json:"ranges"`
+		Versions          json.RawMessage `json:"versions"`
+		Ranges            []osvRange      `json:"ranges"`
 		EcosystemSpecific struct {
 			UbuntuPriority string `json:"ubuntu_priority"`
 			Urgency        string `json:"urgency"`
+			// CustomRanges are the Go database's ranges in versions that are not module
+			// versions, such as a 2.2.0 tag of a module without a /v2 path.
+			CustomRanges []osvRange `json:"custom_ranges"`
 		} `json:"ecosystem_specific"`
 		DatabaseSpecific struct {
 			Severity string `json:"severity"`

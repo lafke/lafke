@@ -10,7 +10,7 @@ const Schema = 1
 
 // parserRevision is bumped when the same input is read into different records, so that
 // an unchanged source is read again.
-const parserRevision = 2
+const parserRevision = 3
 
 // Record statuses.
 const (

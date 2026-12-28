@@ -48,36 +48,19 @@ func (r osvRecord) records(keep func(ecosystem, name string) bool) []Record {
 		}
 		sev := severityName(r.DatabaseSpecific.Severity)
 		base := Record{Package: a.Package.Name, ID: id, Aliases: aliases, Severity: sev, CVSS: score, Vector: vector}
-		for _, rg := range a.Ranges {
-			if rg.Type != "SEMVER" && rg.Type != "ECOSYSTEM" {
-				continue
-			}
-			introduced, open := "", false
-			for _, e := range rg.Events {
-				rec := base
-				switch {
-				case e.Introduced != "":
-					introduced, open = e.Introduced, true
-					if introduced == "0" {
-						introduced = ""
-					}
-					continue
-				case e.Fixed != "":
-					rec.Introduced, rec.Fixed, rec.Status = introduced, e.Fixed, Fixed
-				case e.LastAffected != "":
-					rec.Introduced, rec.LastAffected, rec.Status = introduced, e.LastAffected, Open
-				default:
-					continue
+		ranged := intervals(base, a.Ranges)
+		// The Go database leaves a module range open when the fix is a version the
+		// module system does not know, and states it apart.
+		if !slices.ContainsFunc(ranged, hasEnd) {
+			if custom := intervals(base, a.EcosystemSpecific.CustomRanges); slices.ContainsFunc(custom, hasEnd) && !slices.ContainsFunc(custom, unreadableSemver) {
+				// Nothing before the first version the module range names is affected.
+				if len(custom) == 1 && custom[0].Introduced == "" && len(ranged) == 1 {
+					custom[0].Introduced = ranged[0].Introduced
 				}
-				open = false
-				out = append(out, rec)
-			}
-			if open {
-				rec := base
-				rec.Introduced, rec.Status = introduced, Open
-				out = append(out, rec)
+				ranged = custom
 			}
 		}
+		out = append(out, ranged...)
 	}
 	return out
 }
@@ -177,6 +160,55 @@ func (f *Fetcher) nodejs(ctx context.Context, d *Dataset) error {
 		d.Window = fmt.Sprintf("%d Node.js advisories use a version range lafke does not read", skipped)
 	}
 	return nil
+}
+
+func hasEnd(r Record) bool { return r.Fixed != "" || r.LastAffected != "" }
+
+var semverBound = regexp.MustCompile(`^v?\d+(\.\d+)*(-[0-9A-Za-z.-]+)?(\+[0-9A-Za-z.-]+)?$`)
+
+func unreadableSemver(r Record) bool {
+	for _, v := range []string{r.Introduced, r.Fixed, r.LastAffected} {
+		if v != "" && !semverBound.MatchString(v) {
+			return true
+		}
+	}
+	return false
+}
+
+// intervals reads the version ranges of one affected package.
+func intervals(base Record, ranges []osvRange) []Record {
+	var out []Record
+	for _, rg := range ranges {
+		if rg.Type != "SEMVER" && rg.Type != "ECOSYSTEM" {
+			continue
+		}
+		introduced, open := "", false
+		for _, e := range rg.Events {
+			rec := base
+			switch {
+			case e.Introduced != "":
+				introduced, open = e.Introduced, true
+				if introduced == "0" {
+					introduced = ""
+				}
+				continue
+			case e.Fixed != "":
+				rec.Introduced, rec.Fixed, rec.Status = introduced, e.Fixed, Fixed
+			case e.LastAffected != "":
+				rec.Introduced, rec.LastAffected, rec.Status = introduced, e.LastAffected, Open
+			default:
+				continue
+			}
+			open = false
+			out = append(out, rec)
+		}
+		if open {
+			rec := base
+			rec.Introduced, rec.Status = introduced, Open
+			out = append(out, rec)
+		}
+	}
+	return out
 }
 
 type triple [3]int
