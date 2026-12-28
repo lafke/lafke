@@ -11,17 +11,21 @@ import (
 const (
 	msrcURL    = "https://api.msrc.microsoft.com/cvrf/v3.0/updates"
 	msrcPrefix = "https://api.msrc.microsoft.com/"
-	msrcMonths = 12
+	msrcMonths = 36
 )
 
 // msrc reads Microsoft's monthly security update documents. Updates are cumulative, so
 // each record holds the first build of a product that contains a fix.
-func (f *Fetcher) msrc(ctx context.Context, d *Dataset) error {
+//
+// A month whose revision date has not changed is taken from the stored copy. A revised
+// month is read again, so corrected and withdrawn entries do not linger.
+func (f *Fetcher) msrc(ctx context.Context, d *Dataset, all bool) error {
 	d.URL = msrcURL
 	var index struct {
 		Value []struct {
 			ID      string    `json:"ID"`
 			Initial time.Time `json:"InitialReleaseDate"`
+			Current time.Time `json:"CurrentReleaseDate"`
 			URL     string    `json:"CvrfUrl"`
 		} `json:"value"`
 	}
@@ -29,7 +33,20 @@ func (f *Fetcher) msrc(ctx context.Context, d *Dataset) error {
 		return err
 	}
 	since := f.Now().AddDate(0, -msrcMonths, 0)
-	seen := map[[3]string]bool{}
+	var previous Dataset
+	if f.Previous != nil {
+		previous, _ = f.Previous("msrc")
+	}
+	stored := map[string][]Record{}
+	for _, r := range previous.Records {
+		stored[r.Part] = append(stored[r.Part], r)
+	}
+	// Once the full history was asked for, a later update keeps it.
+	all = all || previous.Parts["all"] != ""
+	d.Parts = map[string]string{}
+	if all {
+		since, d.Parts["all"] = time.Time{}, "true"
+	}
 	oldest := f.Now()
 	for _, month := range index.Value {
 		if month.Initial.Before(since) {
@@ -41,8 +58,18 @@ func (f *Fetcher) msrc(ctx context.Context, d *Dataset) error {
 		if month.Initial.Before(oldest) {
 			oldest = month.Initial
 		}
-		if err := f.msrcMonth(ctx, d, month.URL, seen); err != nil {
+		revision := month.Current.UTC().Format(time.RFC3339)
+		d.Parts[month.ID] = revision
+		if !month.Current.IsZero() && previous.Parts[month.ID] == revision {
+			d.Records = append(d.Records, stored[month.ID]...)
+			continue
+		}
+		from := len(d.Records)
+		if err := f.msrcMonth(ctx, d, month.URL, map[[3]string]bool{}); err != nil {
 			return err
+		}
+		for i := from; i < len(d.Records); i++ {
+			d.Records[i].Part = month.ID
 		}
 	}
 	d.Window = fmt.Sprintf("covers Windows security updates released since %s; older ones are not evaluated", oldest.Format("2006-01-02"))

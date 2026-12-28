@@ -42,6 +42,8 @@ type Record struct {
 	Default bool `json:"da,omitempty"`
 	// OS limits the record to one operating system family.
 	OS string `json:"os,omitempty"`
+	// Part is the part of the source the record came from, for one updated in parts.
+	Part string `json:"pt,omitempty"`
 }
 
 // Score is a CVSS rating of a CVE from NVD, used only to rate a vulnerability another
@@ -76,6 +78,9 @@ type Dataset struct {
 	Window string `json:"window,omitempty"`
 	// Gaps are parts of the source that could not be read this time.
 	Gaps []string `json:"gaps,omitempty"`
+
+	// Parts holds the revision of each part of a source that is updated in parts.
+	Parts map[string]string `json:"parts,omitempty"`
 
 	Records  []Record           `json:"records,omitempty"`
 	Scores   map[string]Score   `json:"scores,omitempty"`

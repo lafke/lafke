@@ -123,7 +123,12 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	case "dotnet":
 		err = f.dotnet(ctx, &d)
 	case "msrc":
-		err = f.msrc(ctx, &d)
+		if arg != "" && arg != "all" {
+			return Dataset{}, fmt.Errorf("unknown dataset %q: use msrc or msrc:all", id)
+		}
+		// Both are the Windows dataset; "all" only widens what it covers.
+		d.ID = "msrc"
+		err = f.msrc(ctx, &d, arg == "all")
 	case "cve":
 		err = f.cve(ctx, &d)
 	case "eol":

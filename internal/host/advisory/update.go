@@ -16,6 +16,10 @@ type Result struct {
 // copy, and the others are still downloaded.
 func Update(ctx context.Context, f *Fetcher, s Store, ids []string, report func(Result)) []Result {
 	var results []Result
+	f.Previous = func(id string) (Dataset, bool) {
+		d, err := s.Load(id)
+		return d, err == nil
+	}
 	wanted := map[string]bool{}
 	// NVD needs the CVEs of the others, so it goes last whatever order was asked.
 	ids = slices.Clone(ids)

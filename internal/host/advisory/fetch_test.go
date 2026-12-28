@@ -424,3 +424,35 @@ func TestRetiredDebianReleaseKeepsItsPublishedFixes(t *testing.T) {
 		t.Fatalf("%+v %v", d.Records, d.Gaps)
 	}
 }
+
+func TestMSRCReusesUnchangedMonths(t *testing.T) {
+	const base = "https://api.msrc.microsoft.com/cvrf/v3.0/"
+	index := func(revised string) string {
+		return `{"value":[{"ID":"2026-Oct","InitialReleaseDate":"2026-10-13T08:00:00Z","CurrentReleaseDate":"2026-10-13T08:00:00Z","CvrfUrl":"` + base + `cvrf/2026-Oct"},
+		{"ID":"2026-Nov","InitialReleaseDate":"2026-11-10T08:00:00Z","CurrentReleaseDate":"` + revised + `","CvrfUrl":"` + base + `cvrf/2026-Nov"}]}`
+	}
+	month := func(cve string) string {
+		return `{"ProductTree":{"FullProductName":[{"ProductID":"1","Value":"Windows 11 Version 24H2 for x64-based Systems"}]},"Vulnerability":[{"CVE":"` + cve + `","Remediations":[{"Type":2,"FixedBuild":"10.0.26100.1","ProductID":["1"]}]}]}`
+	}
+	web := &feeds{bodies: map[string]string{base + "updates": index("2026-11-10T08:00:00Z"), base + "cvrf/2026-Oct": month("CVE-1"), base + "cvrf/2026-Nov": month("CVE-2")}}
+	store := advisory.Store{Dir: t.TempDir()}
+	f := fetcher(web)
+	advisory.Update(context.Background(), f, store, []string{"msrc"}, nil)
+
+	// November is revised and replaces CVE-2; October is not asked for again.
+	web.asked = nil
+	web.bodies[base+"updates"], web.bodies[base+"cvrf/2026-Nov"] = index("2026-11-20T08:00:00Z"), month("CVE-3")
+	advisory.Update(context.Background(), f, store, []string{"msrc"}, nil)
+	d, err := store.Load("msrc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []string
+	for _, r := range d.Records {
+		ids = append(ids, r.ID)
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, []string{"CVE-1", "CVE-3"}) || slices.Contains(web.asked, base+"cvrf/2026-Oct") {
+		t.Fatalf("%v %v", ids, web.asked)
+	}
+}

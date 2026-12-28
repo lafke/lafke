@@ -29,6 +29,9 @@ type Fetcher struct {
 	Now  func() time.Time
 	// RetryDelay is the pause before a second attempt.
 	RetryDelay time.Duration
+	// Previous returns the stored copy of a dataset, so unchanged parts of it need
+	// not be downloaded again.
+	Previous func(id string) (Dataset, bool)
 }
 
 func NewFetcher() *Fetcher {

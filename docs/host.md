@@ -76,7 +76,7 @@ text or JSON. It does not know whether vulnerable code is reachable.
 | RHEL | rpm | Red Hat errata in OSV | Lists fixed vulnerabilities only. Extended update support streams are not used. |
 | openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV | Lists fixed vulnerabilities only. |
 | Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
-| Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 12 months. |
+| Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 36 months, or all with `--source msrc:all`. |
 | macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |
 
 - Only the running kernel is evaluated. A container runs its host's kernel, so there
@@ -121,6 +121,7 @@ rights the user does not have; they are reported as not checked.
 ```sh
 lafke host db update                      # the feeds for this system
 lafke host db update --source kev         # one feed
+lafke host db update --source msrc:all    # every month Microsoft publishes
 lafke host db status
 lafke host db clear
 ```
