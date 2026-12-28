@@ -160,7 +160,7 @@ func Tools(ctx context.Context, env system.Env, inv *inventory.Inventory) {
 			defer wg.Done()
 			limit <- struct{}{}
 			defer func() { <-limit }()
-			results[i] = probe(ctx, env, c, owners[c.real])
+			results[i] = probe(ctx, env, inv, c, owners[c.real])
 		}()
 	}
 	wg.Wait()
@@ -183,21 +183,23 @@ func Tools(ctx context.Context, env system.Env, inv *inventory.Inventory) {
 	}
 }
 
-// probe asks one program for its version. nil means it did not say.
-func probe(ctx context.Context, env system.Env, c candidate, owner string) []inventory.Component {
+// probe finds one program's version, running it only as the last resort. nil means it
+// could not be told.
+func probe(ctx context.Context, env system.Env, inv *inventory.Inventory, c candidate, owner string) []inventory.Component {
 	origin := originOf(env, c.real, owner)
 	base := inventory.Component{Kind: inventory.KindTool, Ecosystem: "tool", Name: c.tool.name, Origin: origin,
 		Paths: []string{env.Display(c.path)}}
-	// A Go tree records its version in a file, which needs no execution.
-	if c.tool.name == "go" {
-		root := filepath.Dir(filepath.Dir(c.real))
-		if raw, err := env.ReadFile(filepath.Join(root, "VERSION")); err == nil {
-			first, _, _ := strings.Cut(string(raw), "\n")
-			if v, ok := strings.CutPrefix(strings.TrimSpace(first), "go"); ok {
-				base.Version, base.Evidence = goVersion(v), "GOROOT VERSION file"
-				return []inventory.Component{base}
-			}
+	if version := packaged(inv, owner); owner != "" && version != "" && c.tool.name != "dotnet" {
+		base.Version, base.Evidence = version, "package database ("+owner+")"
+		return []inventory.Component{base}
+	}
+	if c.tool.name == "dotnet" {
+		if list := dotnetRuntimes(env, base, c.real); len(list) > 0 {
+			return list
 		}
+	} else if version, evidence := versionFile(env, c.tool.name, c.real); version != "" {
+		base.Version, base.Evidence = version, evidence
+		return []inventory.Component{base}
 	}
 	out, err := env.Run(ctx, c.path, c.tool.args...)
 	if err != nil {

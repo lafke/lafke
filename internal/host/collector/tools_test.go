@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 
@@ -110,4 +111,49 @@ func TestMacOSDoesNotRunAppleStubs(t *testing.T) {
 	}
 	var inv inventory.Inventory
 	collector.Tools(context.Background(), env, &inv)
+}
+
+func TestVersionsAreReadWithoutRunningAnything(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uses Unix permissions")
+	}
+	programs := []string{"usr/bin/git", "opt/node/bin/node", "opt/node/lib/node_modules/npm/bin/npm", "opt/jdk/bin/java",
+		"opt/py/bin/python3.14", "opt/dotnet/dotnet",
+		"opt/rust/bin/rustc", "opt/rust/bin/cargo", "srv/mise/installs/bun/1.4.5/bin/bun"}
+	files := map[string]string{
+		"var/lib/dpkg/info/git.list":                           "/usr/bin/git\n",
+		"opt/node/include/node/node_version.h":                 "#define NODE_MAJOR_VERSION 24\n#define NODE_MINOR_VERSION 2\n#define NODE_PATCH_VERSION 1\n",
+		"opt/node/lib/node_modules/npm/package.json":           `{"name":"npm","version":"11.3.0"}`,
+		"opt/jdk/release":                                      "JAVA_VERSION=\"21.0.8\"\n",
+		"opt/py/include/python3.14/patchlevel.h":               "#define PY_VERSION      \"3.14.4\"\n",
+		"opt/dotnet/shared/Microsoft.NETCore.App/9.0.1/x":      "",
+		"opt/rust/lib/rustlib/multirust-channel-manifest.toml": "[pkg.rustc]\nversion = \"1.101.0 (abc 2026-12-01)\"\n",
+	}
+	for _, p := range programs {
+		files[p] = ""
+	}
+	env := rootfs(t, "linux", files)
+	for _, p := range programs {
+		if err := os.Chmod(filepath.Join(env.Root, p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	env.Path = []string{"/usr/bin", "/opt/node/bin", "/opt/node/lib/node_modules/npm/bin", "/opt/jdk/bin", "/opt/py/bin", "/opt/dotnet", "/opt/rust/bin", "/srv/mise/installs/bun/1.4.5/bin"}
+	env.Exec = func(_ context.Context, name string, _ ...string) ([]byte, error) {
+		t.Errorf("ran %s", name)
+		return nil, errors.New("not run")
+	}
+	inv := inventory.Inventory{Components: []inventory.Component{{Kind: inventory.KindPackage, Ecosystem: "deb", Name: "git", Version: "1:2.47.3-0+deb13u1"}}}
+	collector.Tools(context.Background(), env, &inv)
+	var got []string
+	for _, c := range inv.Components {
+		if c.Kind == inventory.KindTool {
+			got = append(got, c.Name+" "+c.Version)
+		}
+	}
+	slices.Sort(got)
+	want := []string{"bun 1.4.5", "cargo 1.101.0", "dotnet-runtime 9.0.1", "git 2.47.3", "java 21.0.8", "node 24.2.1", "npm 11.3.0", "python 3.14.4", "rustc 1.101.0"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("got %v, want %v", got, want)
+	}
 }
