@@ -156,6 +156,25 @@ reason they were not applied.
 Signatures are not verified. The author is what the file says, so only pass files
 you obtained from that author.
 
+## Remediation plan
+
+```bash
+lafke host --runtime --format json > report.json
+lafke remediate report.json            # or --format json
+```
+
+For a report from `host`, `artifact`, `rootfs` or `container --scanner native`,
+`remediate` groups the findings by software and orders the actions:
+
+- the lowest version that contains every recorded fix, and what remains after it
+- what to do when no fix is recorded
+- end-of-support and settings findings
+- whether something seen running needs a restart (needs `--runtime`)
+- what the scan could not assess
+
+It changes nothing on the machine, and it does not analyze which other software
+depends on what you update.
+
 ## What is checked
 
 ### Operating system packages

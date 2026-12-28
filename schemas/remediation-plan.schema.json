@@ -1,0 +1,33 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lafke.dev/schema/remediation-plan.schema.json",
+  "title": "Lafke remediation plan",
+  "type": "object",
+  "required": ["version", "actions", "notAssessed"],
+  "additionalProperties": false,
+  "properties": {
+    "version": { "const": 1 },
+    "actions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["kind", "severity", "priority", "steps"],
+        "additionalProperties": false,
+        "properties": {
+          "kind": { "enum": ["update", "no-fix", "end-of-support", "setting", "other"] },
+          "component": { "type": "string" },
+          "installed": { "type": "string" },
+          "platform": { "type": "string" },
+          "severity": { "enum": ["critical", "high", "medium", "low", "info"] },
+          "priority": { "type": "integer" },
+          "target": { "type": "string" },
+          "fixes": { "type": "array", "items": { "type": "string" } },
+          "remaining": { "type": "array", "items": { "type": "string" } },
+          "steps": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+          "impact": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "notAssessed": { "type": "array", "items": { "type": "string" } }
+  }
+}

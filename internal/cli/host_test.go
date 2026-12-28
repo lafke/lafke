@@ -304,3 +304,22 @@ func TestHostAppliesVEXWithoutRemovingFindings(t *testing.T) {
 		t.Fatalf("finding removed or not suppressed: %s", out)
 	}
 }
+
+func TestRemediatePlansHostReport(t *testing.T) {
+	saveAdvisories(t, fakeHost(t))
+	path := filepath.Join(t.TempDir(), "report.json")
+	out, _ := status(t, "host", "--format", "json")
+	if err := os.WriteFile(path, []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	plan, code := status(t, "remediate", path, "--format", "json")
+	if code != 0 {
+		t.Fatalf("exit %d: %s", code, plan)
+	}
+	if err := schemas.Validate("remediation-plan.schema.json", []byte(plan)); err != nil {
+		t.Error(err)
+	}
+	if !strings.Contains(plan, `"target": "3.5.1-2"`) {
+		t.Errorf("no target version: %s", plan)
+	}
+}

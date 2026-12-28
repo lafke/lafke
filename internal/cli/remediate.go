@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"encoding/json"
 	"fmt"
 	"github.com/lafke/lafke/internal/baseline"
 	"github.com/lafke/lafke/internal/engine"
@@ -10,6 +11,7 @@ import (
 	"github.com/spf13/cobra"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 func newRemediateCommand(opts *options) *cobra.Command {
@@ -39,6 +41,20 @@ func newRemediateCommand(opts *options) *cobra.Command {
 			if !opts.noFail && newReport.AtLeast(finding.SeverityHigh) > 0 {
 				return trustErr("new high source findings after remediation")
 			}
+			return nil
+		}
+		// A scan of installed software or built files gets a plan of updates.
+		if r.Scan != nil && patchdir == "" {
+			plan := remediation.NewPlan(r)
+			if strings.EqualFold(opts.format, "json") {
+				enc := json.NewEncoder(c.OutOrStdout())
+				enc.SetIndent("", "  ")
+				if e := enc.Encode(plan); e != nil {
+					return opErr(e)
+				}
+				return nil
+			}
+			plan.WriteText(c.OutOrStdout())
 			return nil
 		}
 		if patchdir != "" {
