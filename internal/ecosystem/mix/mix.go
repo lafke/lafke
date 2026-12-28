@@ -124,6 +124,10 @@ func nextEntry(raw string) (name, kind, payload, rest string, ok bool) {
 	if end < 0 {
 		return name, kind, after[kindEnd:], "", true
 	}
+	if end < kindEnd {
+		// A bracket closes the tuple before its kind ends: it is not an entry.
+		return name, "", "", after[end+1:], true
+	}
 	return name, kind, after[kindEnd:end], after[end+1:], true
 }
 
