@@ -24,7 +24,7 @@ type call struct {
 	args []string
 	took time.Duration
 	err  error
-	size int
+	out  []byte
 }
 
 // TestNativeHost scans the machine at hand and reports what each program it ran cost.
@@ -38,7 +38,7 @@ func TestNativeHost(t *testing.T) {
 		out, err := run(ctx, name, args...)
 		mu.Lock()
 		defer mu.Unlock()
-		calls = append(calls, call{name, args, time.Since(start), err, len(out)})
+		calls = append(calls, call{name, args, time.Since(start), err, out})
 		return out, err
 	}
 
@@ -58,7 +58,7 @@ func TestNativeHost(t *testing.T) {
 		if len(c.args) > 0 && len(c.args[len(c.args)-1]) < 40 {
 			program += " " + strings.Join(c.args, " ")
 		}
-		t.Logf("exec %8s %7d bytes timeout=%t err=%v %s", c.took.Round(time.Millisecond), c.size,
+		t.Logf("exec %8s %7d bytes timeout=%t err=%v %s", c.took.Round(time.Millisecond), len(c.out),
 			errors.Is(c.err, context.DeadlineExceeded) || c.took >= 20*time.Second, c.err, program)
 	}
 	// A scan that could not read what it set out to read must not pass for one that did.
@@ -87,6 +87,14 @@ func TestNativeHost(t *testing.T) {
 	for _, name := range required {
 		if status[name] != string(inventory.StatusComplete) {
 			t.Errorf("%s is %q, want complete", name, status[name])
+		}
+	}
+	// The settings script reports only switches, so what it said can be logged.
+	if status["config:settings"] != "" {
+		for _, c := range calls {
+			if strings.HasPrefix(filepath.Base(c.name), "powershell") && len(c.out) < 4096 {
+				t.Logf("the settings script said %q", c.out)
+			}
 		}
 	}
 	// A version probe may time out on a busy machine and is then reported; the commands
