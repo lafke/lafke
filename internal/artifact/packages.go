@@ -206,7 +206,11 @@ func (s *Scanner) zip(name string, size int64, r io.ReaderAt, depth int) {
 		s.failed("archives are nested deeper than the limit", name)
 		return
 	}
-	z, err := zip.NewReader(r, size)
+	z, err := openZip(r, size)
+	if errors.Is(err, errDirectory) {
+		s.failed("the archive lists more entries than the limit", name)
+		return
+	}
 	if errors.Is(err, zip.ErrInsecurePath) {
 		// The names are never used as paths, so the entries can still be read.
 		err = nil
@@ -291,6 +295,37 @@ func (s *Scanner) zip(name string, size int64, r io.ReaderAt, depth int) {
 		title = strings.TrimSuffix(path.Base(name), path.Ext(name))
 	}
 	s.library("jar", title, manifest["Implementation-Version"], name, "JAR manifest, which names no Maven coordinates", manifest["Bundle-License"])
+}
+
+// maxDirectory bounds the table of contents of one zip archive. archive/zip holds it
+// whole in memory, several times its size, before any entry can be counted.
+const maxDirectory = 32 << 20
+
+var errDirectory = errors.New("the zip directory is larger than the limit")
+
+// budget fails reads once more than left bytes were read, until it is lifted.
+type budget struct {
+	r      io.ReaderAt
+	left   int64
+	lifted bool
+}
+
+func (b *budget) ReadAt(p []byte, off int64) (int, error) {
+	if !b.lifted {
+		if b.left -= int64(len(p)); b.left < 0 {
+			return 0, errDirectory
+		}
+	}
+	return b.r.ReadAt(p, off)
+}
+
+// openZip reads the table of contents of a zip archive within maxDirectory.
+func openZip(r io.ReaderAt, size int64) (*zip.Reader, error) {
+	// The end records are searched for in at most another 100 KB.
+	b := &budget{r: r, left: maxDirectory + 128<<10}
+	z, err := zip.NewReader(b, size)
+	b.lifted = true
+	return z, err
 }
 
 // mainAttributes reads the first section of a JAR manifest, with its continuations.

@@ -172,6 +172,13 @@ func (e Env) ReadFile(path string) ([]byte, error) {
 
 // Open opens a file of the inspected system.
 func (e Env) Open(name string) (fs.File, error) {
+	// Opening a pipe or a device that stands where a file is expected would block or
+	// read without end.
+	if info, err := e.Stat(name); err != nil {
+		return nil, err
+	} else if info.Mode()&(fs.ModeNamedPipe|fs.ModeSocket|fs.ModeDevice) != 0 {
+		return nil, fmt.Errorf("%s: not a regular file", name)
+	}
 	if e.Image != nil {
 		return e.Image.Open(imagePath(name))
 	}
