@@ -25,11 +25,6 @@ its data.
 |---|---|---|---|---|
 | Debian, from OSV | Debian; converted by OSV.dev | Allowed | CC BY 4.0 (conversion) | [OSV data license](https://github.com/google/osv.dev/blob/master/vulnfeeds/DATA_LICENSE.md) |
 | Ubuntu, from OSV | Canonical | Allowed | CC BY-SA 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
-
-The Ubuntu data is read from OSV's `Ubuntu/all.zip`, about 1 GB. The smaller export
-per release was last built in October 2024. An OSV export whose `Last-Modified` date
-is more than 30 days old is reported as a gap of its dataset, so a scan that used it
-is not complete.
 | Alpine secdb | Alpine Linux | Allowed | CC BY-SA 4.0 | [license.txt](https://secdb.alpinelinux.org/license.txt) |
 | AlmaLinux errata, from OSV | AlmaLinux OS Foundation | Allowed | MIT | [OSV data sources](https://google.github.io/osv.dev/data/) |
 | Rocky Linux errata, from OSV | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/); OSV lists it as BSD |
@@ -49,6 +44,11 @@ is not complete.
 | FIRST EPSS | FIRST, Empirical Security | Conditional | Free to use, attribution requested | [EPSS FAQ](https://www.first.org/epss/faq) |
 | NVD data feeds | NIST | Allowed | US government data; [terms of use](https://nvd.nist.gov/developers/terms-of-use) | Same |
 | endoflife.date | endoflife.date contributors | Allowed | MIT | [LICENSE](https://github.com/endoflife-date/endoflife.date/blob/master/LICENSE) |
+
+The Ubuntu data is read from OSV's `Ubuntu/all.zip`, about 1 GB. The smaller export
+per release was last built in October 2024. An OSV export whose `Last-Modified` date
+is more than 30 days old is reported as a gap of its dataset, so a scan that used it
+is not complete.
 
 ### Conditions that apply
 
