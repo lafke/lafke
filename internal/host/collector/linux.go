@@ -7,6 +7,7 @@ import (
 	"errors"
 	"io/fs"
 	"path"
+	"slices"
 	"strings"
 
 	"github.com/lafke/lafke/internal/host/inventory"
@@ -287,6 +288,30 @@ func readPacman(_ context.Context, env system.Env, inv *inventory.Inventory) err
 	return nil
 }
 
+// rpmVendors are the RPM VENDOR values each distribution stamps on its own packages.
+var rpmVendors = map[string][]string{
+	"almalinux":           {"almalinux"},
+	"rocky":               {"rocky", "rocky enterprise software foundation"},
+	"rhel":                {"red hat, inc."},
+	"fedora":              {"fedora project"},
+	"centos":              {"centos"},
+	"opensuse-leap":       {"opensuse", "suse llc"},
+	"opensuse-tumbleweed": {"opensuse", "suse llc"},
+	"sles":                {"suse llc"},
+}
+
+// vendorOf reports whether a package was built by the distribution that is running. A
+// package built by another one, even a closely related one, is not described by its
+// advisories. A distribution lafke does not know keeps every package.
+func vendorOf(distro, vendor string) bool {
+	known, ok := rpmVendors[distro]
+	if !ok {
+		return true
+	}
+	vendor = strings.ToLower(strings.TrimSpace(vendor))
+	return slices.ContainsFunc(known, func(k string) bool { return vendor == k || strings.HasPrefix(vendor, k+" ") })
+}
+
 // rpm databases are binary, so rpm itself reads them.
 func readRPM(ctx context.Context, env system.Env, inv *inventory.Inventory) error {
 	out, err := env.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}\t%{EPOCH}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{VENDOR}\n`)
@@ -302,11 +327,10 @@ func readRPM(ctx context.Context, env system.Env, inv *inventory.Inventory) erro
 		if f[1] != "(none)" && f[1] != "0" {
 			version = f[1] + ":" + version
 		}
-		vendor := strings.ToLower(f[4])
 		c := inventory.Component{
 			Kind: inventory.KindPackage, Ecosystem: "rpm", Name: f[0], Version: version, Arch: f[3],
 			Origin: "distribution", Evidence: "rpm database",
-			Foreign: !strings.Contains(vendor, "alma") && !strings.Contains(vendor, "rocky") && !strings.Contains(vendor, "enterprise software foundation") && !strings.Contains(vendor, "red hat") && !strings.Contains(vendor, "fedora"),
+			Foreign: !vendorOf(inv.OS.ID, f[4]),
 		}
 		// AlmaLinux and Rocky advisories name binary packages, not source packages.
 		c.Source, c.SourceVersion = c.Name, version
