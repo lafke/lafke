@@ -3,6 +3,7 @@ package advisory
 import (
 	"archive/zip"
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"os"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 )
 
@@ -168,6 +170,10 @@ type cveRecord struct {
 	} `json:"cveMetadata"`
 	Containers struct {
 		CNA struct {
+			Descriptions []struct {
+				Lang  string `json:"lang"`
+				Value string `json:"value"`
+			} `json:"descriptions"`
 			Affected []struct {
 				Vendor    string   `json:"vendor"`
 				Product   string   `json:"product"`
@@ -252,6 +258,12 @@ func (c cveRecord) records() ([]Record, int) {
 	}
 	var out []Record
 	skipped := 0
+	since := ""
+	for _, d := range c.Containers.CNA.Descriptions {
+		if strings.HasPrefix(d.Lang, "en") {
+			since = introducedBy(d.Value)
+		}
+	}
 	for _, a := range c.Containers.CNA.Affected {
 		name := cveProduct(c.Meta.Assigner, a.Vendor, a.Product)
 		if name == "" {
@@ -312,8 +324,50 @@ func (c cveRecord) records() ([]Record, int) {
 				skipped++
 				continue
 			}
-			out = append(out, rec)
+			out = append(out, split(rec, since)...)
 		}
 	}
 	return out, skipped
+}
+
+// featureSince finds a description saying that what is affected exists from a release
+// on, such as "(3.14+)" or "Python 3.15 and later".
+var featureSince = regexp.MustCompile(`(?:\(|\b(?:C?Python|PHP|OpenSSL|[Gg]it) )(\d+\.\d+)(?:\+| and (?:later|newer|above))`)
+
+// introducedBy is the earliest release a description says has the affected feature.
+func introducedBy(description string) string {
+	since := ""
+	for _, m := range featureSince.FindAllStringSubmatch(description, -1) {
+		if since == "" || lowerRelease(m[1], since) {
+			since = m[1]
+		}
+	}
+	return since
+}
+
+// lowerRelease orders two major.minor releases.
+func lowerRelease(a, b string) bool {
+	number := func(v string) int {
+		major, rest, _ := strings.Cut(v, ".")
+		minor, _, _ := strings.Cut(rest, ".")
+		x, _ := strconv.Atoi(major)
+		y, _ := strconv.Atoi(minor)
+		return x*1000 + y
+	}
+	return number(a) < number(b)
+}
+
+// split handles a record whose structured range has no lower bound while its own
+// description says the affected feature is newer. Neither is taken as the truth: the
+// releases before the feature are reported as undetermined.
+func split(r Record, since string) []Record {
+	end := cmp.Or(r.Fixed, r.LastAffected)
+	if since == "" || r.Package == "macos" || r.Introduced != "" || end == "" || lowerRelease(end, since) {
+		return []Record{r}
+	}
+	before := r
+	before.Status, before.Fixed, before.LastAffected = Unknown, since, ""
+	before.Note = "the CVE record's version range starts at 0, but its description names features of " + since + " and later"
+	r.Introduced = since
+	return []Record{before, r}
 }

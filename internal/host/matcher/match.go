@@ -296,7 +296,8 @@ func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 	note := ""
 	for _, r := range records {
 		// Several applicable ranges: the nearest fix is the one to move to.
-		if r.Fixed != "" {
+		// An undetermined range also has an end, which is not a fix.
+		if r.Fixed != "" && r.Status != advisory.Unknown {
 			if c, ok := Compare(t.ecosystem, r.Fixed, adv.Fixed); adv.Fixed == "" || ok && c < 0 {
 				adv.Fixed, best = r.Fixed, r
 			}
@@ -352,7 +353,7 @@ func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 		f.Remediation = t.remedy(adv.Fixed)
 	case advisory.Unknown:
 		f.ID, f.Title, f.Severity = "host:undetermined:"+ids[0], "Vulnerability applicability is undetermined", finding.SeverityInfo
-		f.Detail = fmt.Sprintf("the vendor has not determined whether %s affects %s %s", ids[0], t.name, t.version)
+		f.Detail = fmt.Sprintf("the data does not determine whether %s affects %s %s", ids[0], t.name, t.version)
 	case advisory.Investigating:
 		f.ID, f.Title, f.Severity = "host:under-investigation:"+ids[0], "Vulnerability is under investigation", finding.SeverityInfo
 		f.Detail = fmt.Sprintf("the vendor is still investigating whether %s affects %s %s", ids[0], t.name, t.version)
