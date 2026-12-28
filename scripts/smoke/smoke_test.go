@@ -133,28 +133,39 @@ func TestHost(t *testing.T) {
 	}
 	// Exit 2 and a component or two would also come from a scan that read nothing of
 	// the system, so what it says it read is looked at.
-	status := map[string]string{}
-	for _, c := range got.Scan.Checks {
-		status[c.Name] = c.Status
-		if c.Status == "failed" && !strings.HasPrefix(c.Name, "data:") {
-			t.Errorf("%s failed: %s", c.Name, c.Detail)
+	complete := func(got report, names ...string) {
+		t.Helper()
+		status := map[string]string{}
+		for _, c := range got.Scan.Checks {
+			status[c.Name] = c.Status
+			if c.Status == "failed" && !strings.HasPrefix(c.Name, "data:") {
+				t.Errorf("%s failed: %s", c.Name, c.Detail)
+			}
+		}
+		for _, name := range names {
+			if status[name] != "complete" {
+				t.Errorf("%s is %q, want complete", name, status[name])
+			}
 		}
 	}
+	windows := runtime.GOOS == "windows"
 	required := []string{"os"}
-	if runtime.GOOS == "windows" {
-		required = append(required, "installed-software", "config:firewall", "config:listening-services")
+	if windows {
+		required = append(required, "installed-software")
 	}
-	for _, name := range required {
-		if status[name] != "complete" {
-			t.Errorf("%s is %q, want complete", name, status[name])
-		}
+	complete(got, required...)
+
+	var settings report
+	decode(t, lafke(t, "host", "--offline", "--misconfigurations", "--format", "json"), &settings)
+	required = nil
+	if windows {
+		required = []string{"config:firewall", "config:listening-services"}
 	}
-	for _, args := range [][]string{
-		{"host", "--offline", "--misconfigurations", "--format", "json"},
-		{"host", "--offline", "--runtime", "--format", "json", "--no-fail"},
-	} {
-		decode(t, lafke(t, args...), &got)
-	}
+	complete(settings, required...)
+
+	var running report
+	decode(t, lafke(t, "host", "--offline", "--runtime", "--format", "json", "--no-fail"), &running)
+	complete(running, "os")
 }
 
 func TestHostSBOM(t *testing.T) {
