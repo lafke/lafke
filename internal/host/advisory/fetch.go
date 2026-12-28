@@ -133,19 +133,44 @@ func (f *Fetcher) reading(ctx context.Context, url string, read func(io.Reader) 
 	defer discard(file)
 	var r io.Reader = file
 	if strings.HasSuffix(url, ".bz2") {
-		r = io.LimitReader(bzip2.NewReader(file), maxExpanded)
+		r = bounded(bzip2.NewReader(file), maxExpanded)
 	}
 	if strings.HasSuffix(url, ".gz") {
 		zr, err := gzip.NewReader(file)
 		if err != nil {
 			return fmt.Errorf("%s: %w", url, err)
 		}
-		r = io.LimitReader(zr, maxDownload)
+		r = bounded(zr, maxDownload)
 	}
 	if err := read(r); err != nil {
 		return fmt.Errorf("%s: %w", url, err)
 	}
 	return nil
+}
+
+var errTooLarge = errors.New("the feed is larger than the size limit")
+
+// bounded reads at most limit bytes and then fails. A feed that is cut off in
+// silence would look complete and leave advisories out.
+func bounded(r io.Reader, limit int64) io.Reader { return &boundedReader{r, limit} }
+
+type boundedReader struct {
+	r    io.Reader
+	left int64
+}
+
+func (b *boundedReader) Read(p []byte) (int, error) {
+	if b.left < 0 {
+		return 0, errTooLarge
+	}
+	if int64(len(p)) > b.left+1 {
+		p = p[:b.left+1]
+	}
+	n, err := b.r.Read(p)
+	if b.left -= int64(n); b.left < 0 {
+		return n - 1, errTooLarge
+	}
+	return n, err
 }
 
 func (f *Fetcher) json(ctx context.Context, url string, into any) error {
@@ -178,7 +203,7 @@ func (f *Fetcher) zipped(ctx context.Context, url string, keep func(string) bool
 		if err != nil {
 			return fmt.Errorf("%s: %s: %w", url, entry.Name, err)
 		}
-		raw, err := io.ReadAll(io.LimitReader(r, maxEntry))
+		raw, err := io.ReadAll(bounded(r, maxEntry))
 		r.Close()
 		if err == nil {
 			err = read(raw)
