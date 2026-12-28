@@ -97,6 +97,11 @@ type report struct {
 	Scan struct {
 		Status     string `json:"status"`
 		Components int    `json:"components"`
+		Checks     []struct {
+			Name   string `json:"name"`
+			Status string `json:"status"`
+			Detail string `json:"detail"`
+		} `json:"checks"`
 	} `json:"scan"`
 }
 
@@ -125,6 +130,24 @@ func TestHost(t *testing.T) {
 	// With no database, vulnerabilities cannot be checked, which is never a pass.
 	if r.exit != 2 {
 		t.Errorf("exit %d without a database", r.exit)
+	}
+	// Exit 2 and a component or two would also come from a scan that read nothing of
+	// the system, so what it says it read is looked at.
+	status := map[string]string{}
+	for _, c := range got.Scan.Checks {
+		status[c.Name] = c.Status
+		if c.Status == "failed" && !strings.HasPrefix(c.Name, "data:") {
+			t.Errorf("%s failed: %s", c.Name, c.Detail)
+		}
+	}
+	required := []string{"os"}
+	if runtime.GOOS == "windows" {
+		required = append(required, "installed-software", "config:firewall", "config:listening-services")
+	}
+	for _, name := range required {
+		if status[name] != "complete" {
+			t.Errorf("%s is %q, want complete", name, status[name])
+		}
 	}
 	for _, args := range [][]string{
 		{"host", "--offline", "--misconfigurations", "--format", "json"},

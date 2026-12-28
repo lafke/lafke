@@ -5,8 +5,6 @@ package host_test
 import (
 	"context"
 	"errors"
-	"os"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"slices"
@@ -17,6 +15,7 @@ import (
 
 	"github.com/lafke/lafke/internal/host"
 	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/system"
 )
 
@@ -62,67 +61,39 @@ func TestNativeHost(t *testing.T) {
 		t.Logf("exec %8s %7d bytes timeout=%t err=%v %s", c.took.Round(time.Millisecond), c.size,
 			errors.Is(c.err, context.DeadlineExceeded) || c.took >= 20*time.Second, c.err, program)
 	}
+	// A scan that could not read what it set out to read must not pass for one that did.
+	status := map[string]string{}
+	for _, c := range report.Scan.Checks {
+		status[c.Name] = string(c.Status)
+		if c.Status == inventory.StatusFailed && !strings.HasPrefix(c.Name, "data:") {
+			t.Errorf("%s failed: %s", c.Name, c.Detail)
+		}
+	}
+	required := []string{"os"}
 	if runtime.GOOS == "windows" {
-		probe(t, run)
-	}
-}
-
-// probe times single statements with the environment lafke passes on and with the
-// whole one, and names the variables whose absence makes PowerShell slow.
-func probe(t *testing.T, run func(context.Context, string, ...string) ([]byte, error)) {
-	raw, err := run(context.Background(), "cmd.exe", "/c", "set")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var passed []string
-	has := map[string]bool{}
-	for line := range strings.Lines(string(raw)) {
-		if line = strings.TrimRight(line, "\r\n"); strings.Contains(line, "=") {
-			passed = append(passed, line)
-			k, _, _ := strings.Cut(line, "=")
-			has[strings.ToUpper(k)] = true
+		required = append(required, "installed-software", "config:firewall", "config:remote-access", "config:listening-services")
+		if inv.OS.Build == "" || inv.OS.Name == "" {
+			t.Errorf("the Windows version was not read: %q %q", inv.OS.Name, inv.OS.Build)
+		}
+		for _, ecosystem := range []string{"windows-update", "windows-app"} {
+			if !slices.ContainsFunc(inv.Components, func(c inventory.Component) bool { return c.Ecosystem == ecosystem }) {
+				t.Errorf("no %s was listed", ecosystem)
+			}
+		}
+		if why, ok := status["windows-updates"]; ok {
+			t.Errorf("the update list: %s", why)
 		}
 	}
-	took := func(environ []string, script string) time.Duration {
-		ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
-		defer cancel()
-		cmd := exec.CommandContext(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", script)
-		cmd.Env = environ
-		start := time.Now()
-		_ = cmd.Run()
-		return time.Since(start).Round(time.Millisecond)
-	}
-	for _, script := range []string{
-		"exit",
-		"$v=Get-ItemProperty 'HKLM:\\SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion'",
-		"@{a=1} | ConvertTo-Json",
-		"Get-HotFix | Out-Null",
-		"Get-NetFirewallProfile -PolicyStore ActiveStore | Out-Null",
-		"Get-BitLockerVolume -MountPoint $env:SystemDrive | Out-Null",
-	} {
-		t.Logf("probe passed %8s whole %8s  %s", took(passed, script), took(os.Environ(), script), script)
-	}
-	var missing []string
-	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); k != "" && !has[strings.ToUpper(k)] {
-			missing = append(missing, kv)
+	for _, name := range required {
+		if status[name] != string(inventory.StatusComplete) {
+			t.Errorf("%s is %q, want complete", name, status[name])
 		}
 	}
-	const script = "@{a=1} | ConvertTo-Json"
-	slow := took(passed, script)
-	all := took(append(slices.Clone(passed), missing...), script)
-	t.Logf("passed %s, passed and missing %s (%d missing)", slow, all, len(missing))
-	if slow < 5*time.Second || all > slow/2 {
-		return
-	}
-	for len(missing) > 1 {
-		half := missing[:len(missing)/2]
-		if took(append(slices.Clone(passed), half...), script) < slow/2 {
-			missing = half
-		} else {
-			missing = missing[len(half):]
+	// A version probe may time out on a busy machine and is then reported; the commands
+	// that read the system may not.
+	for _, c := range calls {
+		if base := filepath.Base(c.name); (strings.HasPrefix(base, "powershell") || strings.HasPrefix(base, "netstat")) && c.err != nil {
+			t.Errorf("%s after %s: %v", base, c.took.Round(time.Millisecond), c.err)
 		}
 	}
-	name, _, _ := strings.Cut(missing[0], "=")
-	t.Logf("the variable that matters: %s (with it alone: %s)", name, took(append(slices.Clone(passed), missing[0]), script))
 }
