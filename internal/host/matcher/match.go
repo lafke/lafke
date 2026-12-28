@@ -575,10 +575,12 @@ func (m *matcher) buildSources(id string, packages []inventory.Component) {
 		if len(records) == 0 {
 			continue
 		}
+		// What the vendor says of a binary package, fixed or not, is more specific than
+		// what it says of the source.
 		settled := map[string]bool{}
 		for _, binary := range g.binaries {
 			for _, r := range m.records(id, binary) {
-				if r.Fixed != "" {
+				if r.Fixed != "" || r.Status != advisory.Unknown {
 					settled[r.ID] = true
 				}
 			}

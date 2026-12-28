@@ -211,7 +211,8 @@ func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major stri
 		}
 		d.Window = "errata, and the CVEs Rocky Linux lists as under investigation; Rocky Linux publishes no list of confirmed unfixed vulnerabilities"
 	case "rhel", "almalinux":
-		if major != "8" && major != "9" {
+		release, err := strconv.Atoi(major)
+		if err != nil || release < 8 {
 			d.Gaps = append(d.Gaps, "Red Hat publishes no machine readable list lafke reads for release "+major+", so "+fixedOnly)
 			return
 		}
@@ -223,11 +224,16 @@ func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major stri
 			}
 			d.add(rec)
 		}
-		records, err := f.redHatUnfixed(ctx, major)
-		if err == nil {
-			for _, rec := range records {
-				add(rec)
+		// Releases after 9 have no OVAL file, so the CSAF VEX archive is read.
+		if release <= 9 {
+			var records []Record
+			if records, err = f.redHatUnfixed(ctx, major); err == nil {
+				for _, rec := range records {
+					add(rec)
+				}
 			}
+		} else {
+			err = f.redHatVEX(ctx, major, add)
 		}
 		if err != nil {
 			d.Gaps = append(d.Gaps, "Red Hat's list of unfixed vulnerabilities could not be read, so "+fixedOnly)

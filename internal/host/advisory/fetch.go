@@ -185,6 +185,8 @@ func (f *Fetcher) try(ctx context.Context, method, url string, body []byte, part
 		limit = maxCVEArchive
 	case url == ubuntuExport:
 		limit = maxUbuntuArchive
+	case strings.HasPrefix(url, redHatVEXURL) && strings.HasSuffix(url, ".tar.zst"):
+		limit = maxVEXArchive
 	}
 	n, err := io.Copy(part.file, io.LimitReader(res.Body, limit-part.size+1))
 	part.size += n

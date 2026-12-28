@@ -462,3 +462,21 @@ func TestBackportsBuildIsNotCalledClean(t *testing.T) {
 		t.Fatalf("checks = %v", got)
 	}
 }
+
+func TestASourceListingDoesNotRepeatItsBinaries(t *testing.T) {
+	rpm := func(name string) inventory.Component {
+		return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: "3.12.13-1.el10", BuildSource: "python3.12"}
+	}
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "rhel", Version: "10.1"}, Components: []inventory.Component{rpm("python3-libs")}}
+	r := matcher.Match(inv, loader(nil, set("rhel:10",
+		advisory.Record{Package: "python3-libs", ID: "CVE-2026-1", Status: advisory.Open},
+		advisory.Record{Package: advisory.SourceKey("python3.12"), ID: "CVE-2026-1", Status: advisory.Open},
+		advisory.Record{Package: advisory.SourceKey("python3.12"), ID: "CVE-2026-2", Status: advisory.Open},
+	)), now)
+	if got := keys(r); !slices.Equal(got, []string{
+		"known-vulnerability:CVE-2026-1 host:rpm:python3-libs@3.12.13-1.el10",
+		"known-vulnerability:CVE-2026-2 host:rpm:python3.12@3.12.13-1.el10",
+	}) {
+		t.Fatal(got)
+	}
+}
