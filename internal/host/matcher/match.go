@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -213,6 +214,35 @@ func otherStream(t target, r advisory.Record) bool {
 	return modular(t.version) && major(t.version) != major(r.Fixed)
 }
 
+var minorStream = regexp.MustCompile(`\.el\d+_\d+`)
+
+// streamRepaired names the vulnerabilities an rpm has the fix of its own minor release
+// for. Red Hat fixes each of them separately, so a build of el9_7 that carries the
+// el9_7 fix is not affected for being older than the el9_8 one.
+func streamRepaired(t target, records []advisory.Record) map[string]bool {
+	out := map[string]bool{}
+	tag := minorStream.FindString(t.version)
+	if t.ecosystem != "rpm" || tag == "" {
+		return out
+	}
+	missing := map[string]bool{}
+	for _, r := range records {
+		if r.Status != advisory.Fixed || minorStream.FindString(r.Fixed) != tag || otherStream(t, r) {
+			continue
+		}
+		// An incomplete fix is followed by another in the same stream.
+		if c, ok := Compare(t.ecosystem, t.version, r.Fixed); ok && c >= 0 {
+			out[r.ID] = true
+		} else {
+			missing[r.ID] = true
+		}
+	}
+	for id := range missing {
+		delete(out, id)
+	}
+	return out
+}
+
 // applies reports whether the version is inside the record's range.
 func applies(t target, r advisory.Record) (affected, ok bool) {
 	if otherStream(t, r) {
@@ -264,8 +294,9 @@ func (m *matcher) evaluate(t target, records []advisory.Record) {
 			}
 		}
 	}
+	backported := streamRepaired(t, records)
 	for _, r := range records {
-		if r.Fixed == "" && repaired[r.ID] {
+		if r.Fixed == "" && repaired[r.ID] || backported[r.ID] {
 			continue
 		}
 		affected, ok := applies(t, r)

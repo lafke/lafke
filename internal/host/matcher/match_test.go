@@ -421,3 +421,35 @@ func TestRPMUnfixedStates(t *testing.T) {
 		t.Fatalf("%v (%v)", ids, got)
 	}
 }
+
+// Red Hat fixes each minor release separately.
+func TestRPMMinorStreamFix(t *testing.T) {
+	fix := func(id, version string) advisory.Record {
+		return advisory.Record{Package: "openssh", ID: id, Status: advisory.Fixed, Fixed: version}
+	}
+	data := loader(nil, set("rhel:9",
+		fix("CVE-1", "8.7p1-49.el9_7"), fix("CVE-1", "9.9p1-7.el9_8"),
+		// The first fix of the stream was incomplete.
+		fix("CVE-2", "8.7p1-40.el9_7"), fix("CVE-2", "8.7p1-50.el9_7"), fix("CVE-2", "9.9p1-7.el9_8"),
+	))
+	rhel := inventory.OS{Family: "linux", ID: "rhel", Version: "9.7"}
+	for version, want := range map[string][]string{
+		"8.7p1-49.el9_7": {"CVE-2"},
+		"8.7p1-48.el9_7": {"CVE-1", "CVE-2"},
+		"8.7p1-50.el9_7": nil,
+		// Another stream, or none, is compared with every fix.
+		"8.7p1-60.el9_6": {"CVE-1", "CVE-2"},
+		"8.7p1-60.el9":   {"CVE-1", "CVE-2"},
+	} {
+		r := matcher.Match(inventory.Inventory{OS: rhel, Components: []inventory.Component{rpm("openssh", version, "openssh")}}, data, now)
+		var got []string
+		for _, key := range keys(r) {
+			id, _, _ := strings.Cut(strings.TrimPrefix(key, "known-vulnerability:"), " ")
+			got = append(got, id)
+		}
+		slices.Sort(got)
+		if !slices.Equal(got, want) {
+			t.Errorf("%s: %v, want %v", version, got, want)
+		}
+	}
+}
