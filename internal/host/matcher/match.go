@@ -124,8 +124,32 @@ type target struct {
 	remedy func(fixed string) string
 }
 
+// otherStream reports an rpm fix that belongs to another module stream: a modular
+// build and a plain one, or two streams of different major versions, do not replace
+// each other.
+func otherStream(t target, r advisory.Record) bool {
+	if t.ecosystem != "rpm" || r.Fixed == "" {
+		return false
+	}
+	modular := func(v string) bool { return strings.Contains(v, ".module") }
+	if modular(t.version) != modular(r.Fixed) {
+		return true
+	}
+	major := func(v string) string {
+		if _, rest, found := strings.Cut(v, ":"); found {
+			v = rest
+		}
+		m, _, _ := strings.Cut(v, ".")
+		return m
+	}
+	return modular(t.version) && major(t.version) != major(r.Fixed)
+}
+
 // applies reports whether the version is inside the record's range.
 func applies(t target, r advisory.Record) (affected, ok bool) {
+	if otherStream(t, r) {
+		return false, true
+	}
 	if r.Introduced != "" {
 		c, ok := Compare(t.ecosystem, t.version, r.Introduced)
 		if !ok {

@@ -311,3 +311,21 @@ func TestUpstreamInstallsAgainstCVERecords(t *testing.T) {
 		t.Fatalf("%+v", r.Checks)
 	}
 }
+
+func TestModuleStreamsDoNotReplaceEachOther(t *testing.T) {
+	rhel := inventory.OS{Family: "linux", ID: "rhel", Version: "9.5", Arch: "amd64"}
+	data := loader(nil, set("rhel:9",
+		advisory.Record{Package: "nodejs", ID: "CVE-1", Status: advisory.Fixed, Fixed: "1:18.20.0-1.module+el9.4.0+1+a"},
+		advisory.Record{Package: "nodejs", ID: "CVE-2", Status: advisory.Fixed, Fixed: "1:20.20.0-1.module+el9.4.0+2+b"},
+	))
+	match := func(version string) []string {
+		c := inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: "nodejs", Version: version, Evidence: "rpm"}
+		return keys(matcher.Match(inventory.Inventory{OS: rhel, Components: []inventory.Component{c}}, data, now))
+	}
+	if got := match("1:20.11.0-1.module+el9.3.0+1+c"); !slices.Equal(got, []string{"known-vulnerability:CVE-2 host:rpm:nodejs@1:20.11.0-1.module+el9.3.0+1+c"}) {
+		t.Fatal(got)
+	}
+	if got := match("1:16.20.2-8.el9_4"); got != nil {
+		t.Fatal(got)
+	}
+}

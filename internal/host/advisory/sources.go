@@ -2,6 +2,7 @@ package advisory
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -53,10 +54,16 @@ func DistroDataset(o inventory.OS) string {
 		}
 	case "arch":
 		return "arch"
-	case "almalinux", "rocky":
+	case "almalinux", "rocky", "rhel":
 		if safeName(major) {
 			return o.ID + ":" + major
 		}
+	case "opensuse-leap":
+		if safeName(major) && safeName(minor) {
+			return "opensuse:" + major + "." + minor
+		}
+	case "opensuse-tumbleweed":
+		return "opensuse:tumbleweed"
 	}
 	return ""
 }
@@ -86,6 +93,9 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	switch kind {
 	case "debian":
 		err = f.debian(ctx, &d, arg)
+		if version, ok := retiredDebian[arg]; ok && errors.Is(err, errRetired) {
+			err = f.debianArchive(ctx, &d, arg, version)
+		}
 	case "ubuntu":
 		err = f.ubuntu(ctx, &d, arg)
 	case "alpine":
@@ -93,9 +103,17 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	case "arch":
 		err = f.arch(ctx, &d)
 	case "almalinux":
-		err = f.errata(ctx, &d, "AlmaLinux", "AlmaLinux:"+arg)
+		err = f.errata(ctx, &d, "AlmaLinux", func(e string) bool { return e == "AlmaLinux:"+arg })
 	case "rocky":
-		err = f.errata(ctx, &d, "Rocky%20Linux", "Rocky Linux:"+arg)
+		err = f.errata(ctx, &d, "Rocky%20Linux", func(e string) bool { return e == "Rocky Linux:"+arg })
+	case "rhel":
+		err = f.errata(ctx, &d, "Red%20Hat", func(e string) bool { return rhelEcosystem(e, arg) })
+	case "opensuse":
+		name := "openSUSE:Leap " + arg
+		if arg == "tumbleweed" {
+			name = "openSUSE:Tumbleweed"
+		}
+		err = f.errata(ctx, &d, "openSUSE", func(e string) bool { return e == name })
 	case "nodejs":
 		err = f.nodejs(ctx, &d)
 	case "go":

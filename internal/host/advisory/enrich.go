@@ -21,7 +21,7 @@ const (
 )
 
 // Products are the endoflife.date names support dates are read for.
-var Products = []string{"debian", "ubuntu", "alpine", "almalinux", "rocky-linux", "macos", "nodejs", "python", "go", "ruby", "php"}
+var Products = []string{"debian", "ubuntu", "alpine", "almalinux", "rocky-linux", "rhel", "opensuse", "macos", "nodejs", "python", "go", "ruby", "php"}
 
 func (f *Fetcher) eol(ctx context.Context, d *Dataset) error {
 	d.URL = eolURL

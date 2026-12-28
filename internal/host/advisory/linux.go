@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
-	"fmt"
 	"io"
 	"slices"
 	"strings"
@@ -18,6 +17,8 @@ const (
 	archURL   = "https://security.archlinux.org/issues/all.json"
 	osvBucket = "https://osv-vulnerabilities.storage.googleapis.com/"
 )
+
+var errRetired = errors.New("the tracker lists nothing for this release; Debian removes releases it no longer supports")
 
 // debian reads the Debian Security Tracker, keeping one release.
 func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error {
@@ -79,7 +80,7 @@ func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error
 			}
 		}
 		if len(d.Records) == 0 {
-			return fmt.Errorf("the tracker lists nothing for %s; Debian removes releases it no longer supports", codename)
+			return errRetired
 		}
 		return nil
 	})
@@ -268,10 +269,32 @@ func (f *Fetcher) arch(ctx context.Context, d *Dataset) error {
 	return nil
 }
 
-// errata reads AlmaLinux or Rocky Linux advisories, which exist only for fixes.
-func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir, ecosystem string) error {
+// rhelEcosystem reports whether an OSV ecosystem is a main stream of one Red Hat
+// Enterprise Linux major release. Extended update support streams are not.
+func rhelEcosystem(ecosystem, major string) bool {
+	rest, ok := strings.CutPrefix(ecosystem, "Red Hat:enterprise_linux:"+major)
+	return ok && (rest == "" || strings.HasPrefix(rest, "::") || strings.HasPrefix(rest, "."))
+}
+
+// retiredDebian maps the releases the security tracker no longer lists to the version
+// OSV names them by.
+var retiredDebian = map[string]string{"stretch": "9", "buster": "10", "bullseye": "11"}
+
+// debianArchive keeps the advisories Debian published for a release before its support
+// ended. Nothing newer and nothing unfixed is in it, which the dataset records as a gap.
+func (f *Fetcher) debianArchive(ctx context.Context, d *Dataset, codename, version string) error {
+	err := f.errata(ctx, d, "Debian", func(e string) bool { return e == "Debian:"+version })
+	d.Window = "advisories Debian published for " + codename + " while it was supported"
+	d.Gaps = append(d.Gaps, "Debian no longer supports "+codename+": only fixes published before then are matched; newer and unfixed vulnerabilities are unknown")
+	return err
+}
+
+// errata reads advisories that exist only for fixes: AlmaLinux, Rocky Linux, Red Hat,
+// openSUSE and the archive of retired Debian releases.
+func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir string, keep func(ecosystem string) bool) error {
 	d.URL = osvBucket + dir + "/all.zip"
 	d.Window = "errata list only vulnerabilities that have a fixed package; unfixed ones are unknown"
+	seen := map[[3]string]bool{}
 	return f.zipped(ctx, d.URL, func(string) bool { return true }, func(raw []byte) error {
 		var r osvRecord
 		if err := json.Unmarshal(raw, &r); err != nil {
@@ -290,8 +313,9 @@ func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir, ecosystem string)
 			ids = []string{r.ID}
 		}
 		severity, _, _ := strings.Cut(r.Summary, ":")
+		score, vector := r.cvss()
 		for _, a := range r.Affected {
-			if a.Package.Ecosystem != ecosystem {
+			if !keep(a.Package.Ecosystem) {
 				continue
 			}
 			for _, rg := range a.Ranges {
@@ -300,7 +324,13 @@ func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir, ecosystem string)
 						continue
 					}
 					for _, id := range ids {
-						rec := Record{Package: a.Package.Name, ID: id, Fixed: e.Fixed, Status: Fixed, Severity: severityName(severity)}
+						// One fix is listed once per repository that ships it.
+						key := [3]string{a.Package.Name, id, e.Fixed}
+						if seen[key] {
+							continue
+						}
+						seen[key] = true
+						rec := Record{Package: a.Package.Name, ID: id, Fixed: e.Fixed, Status: Fixed, Severity: severityName(severity), CVSS: score, Vector: vector}
 						if id != r.ID {
 							rec.Aliases = []string{r.ID}
 						}

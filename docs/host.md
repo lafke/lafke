@@ -68,12 +68,14 @@ text or JSON. It does not know whether vulnerable code is reachable.
 
 | System | Inventory | Advisories | Notes |
 |---|---|---|---|
-| Debian | dpkg | Debian security tracker | Releases the tracker still lists. It no longer lists bullseye. |
+| Debian | dpkg | Debian security tracker | Releases the tracker still lists. For bullseye and older, only the fixes Debian published while it supported them (OSV); the report says so. |
 | Ubuntu | dpkg | Ubuntu CVEs in OSV | Includes fixes published only for Ubuntu Pro. |
 | Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones. |
 | AlmaLinux, Rocky Linux | rpm | Their errata in OSV | Lists fixed vulnerabilities only. |
 | Arch Linux | pacman | Arch security tracker | |
-| RHEL, Fedora, openSUSE, SUSE, others | rpm or none | None | Packages are listed and reported as not checked. |
+| RHEL | rpm | Red Hat errata in OSV | Lists fixed vulnerabilities only. Extended update support streams are not used. |
+| openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV | Lists fixed vulnerabilities only. |
+| Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
 | Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 12 months. |
 | macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |
 
@@ -134,6 +136,9 @@ Lafke downloads each feed directly from its publisher and does not redistribute 
 | AlmaLinux errata in OSV | AlmaLinux | MIT |
 | Rocky Linux errata in OSV | Rocky Linux | Not confirmed. |
 | [Arch security tracker](https://security.archlinux.org/) | Arch Linux | No data license stated that we have confirmed. |
+| Red Hat advisories in OSV | RHEL | Red Hat publishes its security data under CC BY 4.0. |
+| openSUSE advisories in OSV | openSUSE | Not confirmed. |
+| Debian DSA and DLA entries in OSV | Retired Debian releases | Not confirmed. |
 | [MSRC CVRF API](https://api.msrc.microsoft.com/) | Windows | Microsoft's terms; not reviewed. |
 | [CVE List V5](https://github.com/CVEProject/cvelistV5) | macOS; upstream Python, PHP, OpenSSL and git | CVE terms of use. |
 | [Node.js security-wg](https://github.com/nodejs/security-wg) | Node.js | MIT |

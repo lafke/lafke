@@ -383,8 +383,44 @@ func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return
 // Debian drops releases it no longer supports from the tracker.
 func TestDebianReleaseMissingFromTheTracker(t *testing.T) {
 	body := `{"openssl":{"CVE-1":{"releases":{"trixie":{"status":"open"}}}}}`
-	_, err := fetcher(&feeds{bodies: map[string]string{"https://security-tracker.debian.org/tracker/data/json": body}}).Fetch(context.Background(), "debian:bullseye", nil)
+	_, err := fetcher(&feeds{bodies: map[string]string{"https://security-tracker.debian.org/tracker/data/json": body}}).Fetch(context.Background(), "debian:jessie", nil)
 	if err == nil || !strings.Contains(err.Error(), "no longer supports") {
 		t.Fatalf("err = %v", err)
+	}
+}
+
+func TestRedHatAndOpenSUSEErrata(t *testing.T) {
+	record := func(id, ecosystem, fixed string) string {
+		return `{"id":"` + id + `","upstream":["CVE-2026-1"],"affected":[{"package":{"name":"gzip","ecosystem":"` + ecosystem + `"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"` + fixed + `"}]}]}]}`
+	}
+	rhel := fetch(t, "rhel:9", map[string]string{"https://osv-vulnerabilities.storage.googleapis.com/Red%20Hat/all.zip": zipOf(t, map[string]string{
+		"a.json": record("RHSA-2026:1", "Red Hat:enterprise_linux:9::baseos", "0:1.10-9.el9"),
+		"b.json": record("RHSA-2026:1", "Red Hat:enterprise_linux:9::appstream", "0:1.10-9.el9"),
+		// Another major release and an extended support stream.
+		"c.json": record("RHSA-2026:2", "Red Hat:enterprise_linux:90::baseos", "0:2-1"),
+		"d.json": record("RHSA-2026:3", "Red Hat:rhel_eus:9.4::baseos", "0:3-1"),
+	})})
+	if r := one(t, rhel, "gzip", "CVE-2026-1"); len(rhel.Records) != 1 || r.Fixed != "0:1.10-9.el9" || rhel.Window == "" {
+		t.Fatalf("%+v", rhel.Records)
+	}
+	suse := fetch(t, "opensuse:15.6", map[string]string{"https://osv-vulnerabilities.storage.googleapis.com/openSUSE/all.zip": zipOf(t, map[string]string{
+		"a.json": record("openSUSE-SU-2026:1", "openSUSE:Leap 15.6", "1.10-150600.1.1"),
+		"b.json": record("openSUSE-SU-2026:2", "openSUSE:Tumbleweed", "1.14-1.1"),
+	})})
+	if len(suse.Records) != 1 || suse.Records[0].Fixed != "1.10-150600.1.1" {
+		t.Fatalf("%+v", suse.Records)
+	}
+}
+
+func TestRetiredDebianReleaseKeepsItsPublishedFixes(t *testing.T) {
+	d := fetch(t, "debian:bullseye", map[string]string{
+		"https://security-tracker.debian.org/tracker/data/json": `{"openssl":{"CVE-2026-9":{"releases":{"trixie":{"status":"open"}}}}}`,
+		"https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip": zipOf(t, map[string]string{
+			"DLA-1-1.json": `{"id":"DLA-1-1","upstream":["CVE-2026-1","DEBIAN-CVE-2026-1"],"affected":[{"package":{"name":"openssl","ecosystem":"Debian:11"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.1.1w-0+deb11u9"}]}]}]}`,
+			"old.json":     `{"id":"DEBIAN-CVE-2","withdrawn":"2026-01-01T00:00:00Z","affected":[{"package":{"name":"openssl","ecosystem":"Debian:11"},"ranges":[{"type":"ECOSYSTEM","events":[{"fixed":"1"}]}]}]}`,
+		}),
+	})
+	if r := one(t, d, "openssl", "CVE-2026-1"); r.Fixed != "1.1.1w-0+deb11u9" || len(d.Records) != 1 || len(d.Gaps) != 1 {
+		t.Fatalf("%+v %v", d.Records, d.Gaps)
 	}
 }

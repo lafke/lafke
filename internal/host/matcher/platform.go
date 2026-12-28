@@ -129,7 +129,7 @@ func (m *matcher) endOfLife() {
 		products := map[string]struct {
 			name  string
 			parts int
-		}{"debian": {"debian", 1}, "ubuntu": {"ubuntu", 2}, "alpine": {"alpine", 2}, "almalinux": {"almalinux", 1}, "rocky": {"rocky-linux", 1}, "macos": {"macos", 1}}
+		}{"debian": {"debian", 1}, "ubuntu": {"ubuntu", 2}, "alpine": {"alpine", 2}, "almalinux": {"almalinux", 1}, "rocky": {"rocky-linux", 1}, "rhel": {"rhel", 1}, "opensuse-leap": {"opensuse", 2}, "macos": {"macos", 1}}
 		if p, ok := products[o.ID]; ok && o.Version != "" {
 			cycle := major(o.Version, p.parts)
 			report(d.Cycles[p.name], p.name, cycle, o.ID, "host:os:"+o.ID+"@"+cycle, finding.SeverityHigh)
