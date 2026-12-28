@@ -71,11 +71,21 @@ func resolve(base fs.ReadLinkFS, name string) (string, error) {
 	return path.Join(done...), nil
 }
 
-// Open opens the file name leads to.
+var errSpecial = errors.New("not a regular file or directory")
+
+// Open opens the file name leads to. A device or named pipe is refused: opening one
+// could block the scan or read what is not part of the tree.
 func (f FS) Open(name string) (fs.File, error) {
 	real, err := f.Resolve(name)
 	if err != nil {
 		return nil, err
+	}
+	info, err := f.base.Lstat(real)
+	if err != nil {
+		return nil, err
+	}
+	if !info.Mode().IsRegular() && !info.IsDir() {
+		return nil, &fs.PathError{Op: "open", Path: name, Err: errSpecial}
 	}
 	return f.base.Open(real)
 }

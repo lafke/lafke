@@ -19,11 +19,16 @@ type Limits struct {
 	Entries int
 	File    int64 // one regular file
 	Total   int64 // all regular files of all layers
+	// Names bounds the bytes of all path names, which are held in memory.
+	Names int64
 }
+
+// maxName bounds one path or link target, as Linux bounds a path.
+const maxName = 4096
 
 // DefaultLimits suit images of a few gigabytes.
 func DefaultLimits() Limits {
-	return Limits{Entries: 2_000_000, File: 2 << 30, Total: 12 << 30}
+	return Limits{Entries: 2_000_000, File: 2 << 30, Total: 12 << 30, Names: 256 << 20}
 }
 
 const (
@@ -57,6 +62,7 @@ type Tree struct {
 	spool   *os.File
 	used    int64
 	entries int
+	names   int64
 	layers  int
 	root    *node
 	written []Version
@@ -99,8 +105,12 @@ func (t *Tree) Apply(r io.Reader) error {
 		if err != nil {
 			return fmt.Errorf("layer %d: %w", layer, err)
 		}
-		if t.entries++; t.entries > t.limits.Entries {
-			return errors.New("the image holds more files than the limit")
+		if len(h.Name) > maxName || len(h.Linkname) > maxName {
+			return fmt.Errorf("layer %d: a path name is longer than %d bytes", layer, maxName)
+		}
+		t.names += int64(len(h.Name) + len(h.Linkname))
+		if t.entries++; t.entries > t.limits.Entries || t.names > t.limits.Names {
+			return errTooMany
 		}
 		if err := t.add(layer, h, tr); err != nil {
 			return fmt.Errorf("layer %d: %w", layer, err)
@@ -110,9 +120,15 @@ func (t *Tree) Apply(r io.Reader) error {
 
 func clean(name string) string { return strings.TrimPrefix(path.Clean("/"+name), "/") }
 
+var (
+	errTooMany = errors.New("the image holds more files than the limit")
+	errLinks   = errors.New("a loop of symbolic links")
+)
+
 // dir returns the directory at name and its path without links, following links and
-// creating what is missing.
-func (t *Tree) dir(name string, layer int) (*node, string) {
+// creating what is missing. Each directory it creates counts as an entry, so a few
+// deep names cannot grow the tree past the limit.
+func (t *Tree) dir(name string, layer int) (*node, string, error) {
 	n, links := t.root, 0
 	parts := strings.Split(name, "/")
 	var done []*node
@@ -132,7 +148,7 @@ func (t *Tree) dir(name string, layer int) (*node, string) {
 		next := n.children[p]
 		if next != nil && next.mode&fs.ModeSymlink != 0 {
 			if links++; links > maxLinks {
-				return nil, ""
+				return nil, "", errLinks
 			}
 			if path.IsAbs(next.link) {
 				n, done, real = t.root, nil, nil
@@ -141,13 +157,16 @@ func (t *Tree) dir(name string, layer int) (*node, string) {
 			continue
 		}
 		if next == nil || !next.mode.IsDir() {
+			if t.entries++; t.entries > t.limits.Entries {
+				return nil, "", errTooMany
+			}
 			next = &node{mode: fs.ModeDir | 0o755, layer: layer, children: map[string]*node{}}
 			n.children[p] = next
 		}
 		done, real = append(done, n), append(real, p)
 		n = next
 	}
-	return n, path.Join(real...)
+	return n, path.Join(real...), nil
 }
 
 // clearLower removes what earlier layers put under a directory.
@@ -169,9 +188,9 @@ func (t *Tree) add(layer int, h *tar.Header, r io.Reader) error {
 	if name == "" {
 		return nil
 	}
-	parent, parentPath := t.dir(path.Dir(name), layer)
-	if parent == nil {
-		return fmt.Errorf("%s: a loop of symbolic links", name)
+	parent, parentPath, err := t.dir(path.Dir(name), layer)
+	if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	base := path.Base(name)
 	if base == opaque {
@@ -197,9 +216,12 @@ func (t *Tree) add(layer int, h *tar.Header, r io.Reader) error {
 		n.mode = fs.ModeSymlink | 0o777
 	case tar.TypeLink:
 		target := clean(h.Linkname)
-		dir, _ := t.dir(path.Dir(target), layer)
-		if dir == nil {
+		dir, _, err := t.dir(path.Dir(target), layer)
+		if errors.Is(err, errLinks) {
 			return nil
+		}
+		if err != nil {
+			return err
 		}
 		old := dir.children[path.Base(target)]
 		if old == nil || old.mode.IsDir() {

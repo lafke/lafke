@@ -291,7 +291,7 @@ func (s *Scanner) examine(name string, size int64, r io.ReaderAt, depth int) {
 		}
 		s.metadata(metadataKind(name), name, raw)
 	case isELF(h) || isPE(h) || isMachO(h):
-		s.binary(name, size, r, h)
+		s.guard(name, func() { s.binary(name, size, r, h) })
 	case s.Installed && !slices.Contains(javaArchives, ext):
 		// A package archive lying in an image is not installed software.
 		return
@@ -302,6 +302,17 @@ func (s *Scanner) examine(name string, size int64, r io.ReaderAt, depth int) {
 	case slices.Contains(javaArchives, ext) || slices.Contains(zipPackages, ext) || packageTarball(name):
 		s.failed("not the archive its name says, or damaged", name)
 	}
+}
+
+// guard runs a parser of the standard library that is not hardened against crafted
+// input, so that one file cannot end the whole scan.
+func (s *Scanner) guard(name string, parse func()) {
+	defer func() {
+		if recover() != nil {
+			s.failed("damaged in a way that stopped its parser", name)
+		}
+	}()
+	parse()
 }
 
 // record adds a file that was analyzed, with its digest.

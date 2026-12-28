@@ -136,7 +136,7 @@ func TestDirectoryLinksStayInside(t *testing.T) {
 func FuzzLayer(f *testing.F) {
 	f.Add(layer(f, [2]string{"a/", ""}, [2]string{"a/b", "->../.."}, [2]string{"a/.wh..wh..opq", ""}, [2]string{"a/b/c", "x"}))
 	f.Fuzz(func(t *testing.T, raw []byte) {
-		tr, err := imagefs.NewTree(imagefs.Limits{Entries: 200, File: 1 << 16, Total: 1 << 20})
+		tr, err := imagefs.NewTree(imagefs.Limits{Entries: 200, File: 1 << 16, Total: 1 << 20, Names: 1 << 16})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -153,4 +153,21 @@ func FuzzLayer(f *testing.F) {
 			return nil
 		})
 	})
+}
+
+func TestDeepAndLongNamesAreBounded(t *testing.T) {
+	deep := strings.Repeat("d/", 100) + "f"
+	for name, layers := range map[string][]byte{
+		"deep": layer(t, [2]string{deep, "x"}),
+		"long": layer(t, [2]string{strings.Repeat("n", 5000), "x"}),
+	} {
+		tr, err := imagefs.NewTree(imagefs.Limits{Entries: 50, File: 1 << 10, Total: 1 << 20, Names: 1 << 20})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := tr.Apply(bytes.NewReader(layers)); err == nil {
+			t.Errorf("%s: applied a layer over the limit", name)
+		}
+		tr.Close()
+	}
 }
