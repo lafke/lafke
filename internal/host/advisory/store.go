@@ -104,7 +104,9 @@ func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
 		if !ok {
 			return 0, ErrCorrupt
 		}
-		if name != "records" {
+		// encoding/json matches field names in any case, so the records must be
+		// recognized the same way or a differently spelled key escapes the filter.
+		if !strings.EqualFold(name, "records") {
 			var raw json.RawMessage
 			if err := dec.Decode(&raw); err != nil {
 				return 0, err
