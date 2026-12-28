@@ -53,8 +53,8 @@ visible to the running container, but anyone who has the image can read it.
 
 ## Limits
 
-- rpm databases in Berkeley DB or ndb format (such as RHEL 8, openSUSE Leap) are
-  not read and make the scan incomplete.
+- rpm databases in Berkeley DB format (such as RHEL 8 and Amazon Linux 2) are
+  not read and make the scan incomplete. SQLite and ndb (openSUSE) are read.
 - A report with no findings does not show that the image has no vulnerabilities.
   Read the scan's status, checks and each data source's coverage.
 - Unfixed vulnerabilities are covered as far as each source publishes them

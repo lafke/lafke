@@ -20,14 +20,19 @@ import (
 // maxDatabase bounds the rpm database, which is read in place.
 const maxDatabase = 1 << 30
 
-var errDatabaseFormat = errors.New("this rpm database format (Berkeley DB or ndb) is not read")
+var errDatabaseFormat = errors.New("this rpm database format (Berkeley DB) is not read")
 
 // rpmPackages reads the rpm database of an image directly, never running rpm on it.
 func rpmPackages(env system.Env, dir string, inv *inventory.Inventory) ([]rpmdb.Package, error) {
-	name := path.Join(dir, "rpmdb.sqlite")
+	name, read := path.Join(dir, "rpmdb.sqlite"), rpmdb.Read
 	f, err := env.Open(name)
 	if errors.Is(err, fs.ErrNotExist) {
-		if env.Exists(path.Join(dir, "Packages")) || env.Exists(path.Join(dir, "Packages.db")) {
+		// SUSE uses rpm's ndb format.
+		name, read = path.Join(dir, "Packages.db"), rpmdb.ReadNDB
+		f, err = env.Open(name)
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		if env.Exists(path.Join(dir, "Packages")) {
 			return nil, errDatabaseFormat
 		}
 		return nil, nil
@@ -47,7 +52,7 @@ func rpmPackages(env system.Env, dir string, inv *inventory.Inventory) ([]rpmdb.
 	if wal, err := env.Stat(name + "-wal"); err == nil && wal.Size() > 0 && inv != nil {
 		inv.Record("rpm", inventory.StatusUnchecked, "the database has a write-ahead log that is not read, so recent changes may be missing")
 	}
-	return rpmdb.Read(r, info.Size())
+	return read(r, info.Size())
 }
 
 func readImageRPM(env system.Env, dir string, inv *inventory.Inventory) error {
