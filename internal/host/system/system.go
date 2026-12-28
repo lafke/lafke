@@ -144,7 +144,8 @@ func (e Env) Run(ctx context.Context, name string, args ...string) ([]byte, erro
 // command may run on a machine with many of them, and could run a module another
 // program or user put there.
 func (e Env) PowerShell(ctx context.Context, script string, modules ...string) ([]byte, error) {
-	setup := "$env:PSModulePath=\"$PSHOME\\Modules\"\n"
+	// A warning is written among the output, where it breaks the JSON a script prints.
+	setup := "$WarningPreference='SilentlyContinue'\n$env:PSModulePath=\"$PSHOME\\Modules\"\n"
 	for _, m := range modules {
 		setup += "Import-Module \"$PSHOME\\Modules\\" + m + "\" -ErrorAction SilentlyContinue\n"
 	}
