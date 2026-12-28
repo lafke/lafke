@@ -487,25 +487,43 @@ a real macOS or Windows machine.
 
 | Measurement | Wall time | Peak resident memory |
 |---|---|---|
-| `lafke host`, 598 components, 7 runs | 0.99 s (0.89 to 1.50) | 73 to 79 MiB for lafke itself; about 300 MiB for the whole process tree |
-| `lafke rootfs`, a small RHEL 9 tree (61 components), 7 runs | 1.3 s (1.2 to 1.4) | 37 to 39 MiB |
+| `lafke host`, 598 components, 7 runs | 0.77 s (0.75 to 0.80) | 73 to 78 MiB for lafke itself; about 250 MiB sampled over the whole process tree |
+| `lafke rootfs`, a small RHEL 9 tree (61 components), one run | 0.9 s | 37 MiB |
 | `lafke container`, `redhat/ubi9` from the registry, one run | 6.2 s | 192 MiB |
 
-`lafke host db update`, from the network, on a machine with other load:
+`lafke host db update`, from the network, one run each on a 4-CPU machine with other load:
 
-| Source | Wall time | Peak resident memory |
-|---|---|---|
-| Ubuntu 22.04 and 24.04, together | 70.5 s; 2.5 s when unchanged | 134 MiB |
-| RHEL 10 | 110 s | 78 MiB |
-| AlmaLinux 10 | 118 s | 67 MiB |
-| openSUSE Leap 16.0 | 26 s | 123 MiB |
-| Each other source | 49 s or less | 179 MiB or less |
+| Source | First run | Unchanged | Peak resident memory |
+|---|---|---|---|
+| Ubuntu 24.04 | 54 s | 1.4 s | 139 MiB |
+| Debian trixie | 6.7 s | 0.3 s | 114 MiB |
+| Alpine 3.20 | 2.0 s | 1.0 s | 41 MiB |
+| openSUSE Leap 16.0 | 25 s | 2.1 s | 122 MiB |
+| RHEL 10 | 118 s | 1.5 s | 74 MiB |
+| AlmaLinux 10 | 101 s | 0.8 s | 65 MiB |
+| Rocky Linux 9, always read again | 31 s | 30 s | 147 MiB |
 
 ### Compared with other scanners
 
+The cases of `fresh.json` were also given to other scanners as CycloneDX documents, one
+per distribution release or ecosystem. A tool is scored only on the inputs it could read
+in this form, so the rows cover different cases and are compared with lafke on the same
+ones.
+
+| Tool | Cases | TP | FP | TN | FN | F1 | lafke F1 on the same cases | Not comparable |
+|---|---|---|---|---|---|---|---|---|
+| Trivy 0.77.0 | 736 | 348 | 3 | 353 | 32 | 0.952 | 0.996 | RHEL 10, AlmaLinux, Rocky Linux |
+| Grype 0.124.0 | 970 | 479 | 29 | 452 | 10 | 0.961 | 0.998 | openSUSE |
+| OSV-Scanner 2.8.1 | 514 | 250 | 7 | 254 | 3 | 0.980 | 0.996 | RHEL, AlmaLinux, Rocky Linux, openSUSE |
+
+The labels come from the vendors and advisory databases, so a difference is a
+disagreement with those publications, which each tool may read differently by design.
+Trivy names openSUSE findings by advisory; they were mapped to CVEs with SUSE's own list.
+
+
 Measured on 2026-12-28 with Trivy 0.77.0 (database of 2026-12-27 19:05 UTC), Grype
 0.124.0 (2026-12-27 06:18 UTC) and lafke data downloaded on 2026-12-28, each image
-pinned by digest, `linux/amd64`. The counts are distinct CVE IDs. They show agreement
+pinned by digest, `linux/amd64`, with the CVE List downloaded for lafke. The counts are distinct CVE IDs. They show agreement
 between tools, not correctness. "Possible" is what lafke reports at severity info as
 under investigation or potentially affected.
 
@@ -523,7 +541,7 @@ under investigation or potentially affected.
 | `opensuse/leap:16.0` | `709fcfbedc4c` | 80 | 0 | 0 | 0 |
 | `fedora:latest` | `a7d72ba2745b` | 0, not checked | 0 | 0 | 47 |
 | `python:3.12-slim` | `df5f432edede` | 140 | 1 | 124 | 139 |
-| `node:20-alpine` | `fb4cd12c85ee` | 105 | 0 | 105 | 166 |
+| `node:20-alpine` | `fb4cd12c85ee` | 129 | 0 | 105 | 166 |
 
 | Difference | Cause |
 |---|---|
@@ -534,11 +552,11 @@ under investigation or potentially affected.
 | `opensuse/leap:16.0`, 80 only in lafke | Neither tool reported anything for this image, so these have no second opinion |
 | `debian`, `python`, 1 only in lafke | CVE-2025-8941, undetermined in Debian's tracker: a lafke false positive |
 | `ubuntu:24.04`, 1 only in Trivy, 2 only in lafke | A fix in a pocket the OSV export lacks; two entries OSV lists as open |
-| `node:20-alpine`, 61 only in Grype | Node.js 20 after its end of support, not analyzed individually |
+| `node:20-alpine`, 37 only in Grype | 21 Node.js records name only later release lines, 15 OpenSSL CVEs have no entry in Alpine's secfixes, and 1 names a bundled library. Node.js 20 is past its end of life, which lafke reports. |
 
 | Across the 13 images, one run each | Wall time | Peak resident memory |
 |---|---|---|
-| lafke | 2.3 to 7.3 s | 42 to 267 MiB |
+| lafke | 1.9 to 5.9 s | 41 to 198 MiB |
 | Trivy | 1.5 to 5.4 s | 112 to 196 MiB |
 | Grype | 32 to 75 s | 193 to 259 MiB |
 
