@@ -3,6 +3,7 @@ package image
 import (
 	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -68,10 +69,14 @@ func ParseReference(s string) (Reference, error) {
 	return r, nil
 }
 
-// Registry pulls images over the OCI distribution API, without credentials.
+// Registry pulls images over the OCI distribution API, anonymously unless it is given
+// Credentials.
 type Registry struct {
 	// Client performs the requests; its transport may be replaced in tests.
 	Client *http.Client
+	// Credentials is asked only when a registry wants authorization, and only for the
+	// registry the image names.
+	Credentials func(ctx context.Context, registry string) (Credential, error)
 }
 
 // NewRegistry returns a client that only ever speaks HTTPS.
@@ -79,7 +84,8 @@ func NewRegistry() Registry {
 	return Registry{Client: &http.Client{
 		Timeout: 30 * time.Minute,
 		CheckRedirect: func(req *http.Request, via []*http.Request) error {
-			if req.URL.Scheme != "https" || len(via) >= 5 {
+			// A redirected POST would repeat its body, which may hold an identity token.
+			if req.URL.Scheme != "https" || len(via) >= 5 || (req.Method == http.MethodPost && req.URL.Host != via[0].URL.Host) {
 				return errors.New("refusing the registry's redirect")
 			}
 			return nil
@@ -88,9 +94,10 @@ func NewRegistry() Registry {
 }
 
 type pull struct {
-	c     Registry
-	ref   Reference
-	token string
+	c   Registry
+	ref Reference
+	// authorization is the header the registry accepted.
+	authorization string
 	// top is the manifest the tag or digest named.
 	top   []byte
 	bytes int64
@@ -108,9 +115,9 @@ func (p *pull) get(ctx context.Context, kind, id string) (*http.Response, error)
 		}
 		req.Header.Set("Accept", accept)
 		req.Header.Set("User-Agent", "lafke")
-		if p.token != "" {
+		if p.authorization != "" {
 			// The client drops this header when a redirect leaves the registry.
-			req.Header.Set("Authorization", "Bearer "+p.token)
+			req.Header.Set("Authorization", p.authorization)
 		}
 		res, err := p.c.Client.Do(req)
 		if err != nil {
@@ -129,16 +136,32 @@ func (p *pull) get(ctx context.Context, kind, id string) (*http.Response, error)
 			}
 			continue
 		}
-		return nil, fmt.Errorf("%s answered %s (only public images can be pulled)", p.ref.Registry, res.Status)
+		hint := ""
+		if p.c.Credentials == nil {
+			hint = " (only public images can be pulled without credentials)"
+		}
+		return nil, fmt.Errorf("%s answered %s%s", p.ref.Registry, res.Status, hint)
 	}
 	return nil, fmt.Errorf("%s refused the request", p.ref.Registry)
 }
 
-// authorize takes the anonymous token a registry offers for reading.
+// authorize answers the registry's challenge: with the anonymous token it offers for
+// reading, or with the credential stored for this registry.
 func (p *pull) authorize(ctx context.Context, challenge string) error {
+	var cred Credential
+	if p.c.Credentials != nil {
+		var err error
+		if cred, err = p.c.Credentials(ctx, p.ref.Registry); err != nil {
+			return fmt.Errorf("credentials for %s: %w", p.ref.Registry, err)
+		}
+	}
 	scheme, params, _ := strings.Cut(challenge, " ")
+	if strings.EqualFold(scheme, "Basic") && cred.Secret != "" && cred.Username != identityToken {
+		p.authorization = "Basic " + base64.StdEncoding.EncodeToString([]byte(cred.Username+":"+cred.Secret))
+		return nil
+	}
 	if !strings.EqualFold(scheme, "Bearer") {
-		return fmt.Errorf("%s needs credentials, which are not supported", p.ref.Registry)
+		return fmt.Errorf("%s needs credentials, and none that it accepts are available", p.ref.Registry)
 	}
 	values := map[string]string{}
 	for _, m := range challengeParam.FindAllStringSubmatch(params, -1) {
@@ -151,10 +174,24 @@ func (p *pull) authorize(ctx context.Context, challenge string) error {
 	q := u.Query()
 	q.Set("service", values["service"])
 	q.Set("scope", "repository:"+p.ref.Repository+":pull")
-	u.RawQuery = q.Encode()
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u.String(), nil)
+	method, form := http.MethodGet, ""
+	if cred.Username == identityToken {
+		// An identity token is a refresh token, sent in the body.
+		q.Set("grant_type", "refresh_token")
+		q.Set("refresh_token", cred.Secret)
+		q.Set("client_id", "lafke")
+		method, form = http.MethodPost, q.Encode()
+	} else {
+		u.RawQuery = q.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, method, u.String(), strings.NewReader(form))
 	if err != nil {
 		return err
+	}
+	if form != "" {
+		req.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	} else if cred.Secret != "" {
+		req.SetBasicAuth(cred.Username, cred.Secret)
 	}
 	res, err := p.c.Client.Do(req)
 	if err != nil {
@@ -166,11 +203,13 @@ func (p *pull) authorize(ctx context.Context, challenge string) error {
 		AccessToken string `json:"access_token"`
 	}
 	if res.StatusCode != http.StatusOK || json.NewDecoder(io.LimitReader(res.Body, 1<<20)).Decode(&body) != nil {
-		return fmt.Errorf("%s gave no anonymous token; the image may be private", p.ref.Registry)
+		return fmt.Errorf("%s gave no token; the image may be private, or the login rejected", p.ref.Registry)
 	}
-	if p.token = body.Token; p.token == "" {
-		p.token = body.AccessToken
+	token := body.Token
+	if token == "" {
+		token = body.AccessToken
 	}
+	p.authorization = "Bearer " + token
 	return nil
 }
 

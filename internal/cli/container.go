@@ -39,7 +39,7 @@ func scanImage(cmd *cobra.Command, image string, archive bool, net p.Network) (f
 	return finding.New("container", found), e
 }
 func newContainerCommand(opts *options) *cobra.Command {
-	var archive bool
+	var archive, registryAuth bool
 	var fail, scanner, platform string
 	var statements vexInput
 	var signed signatureInput
@@ -51,14 +51,21 @@ uses lafke's own analysis, which needs no other program: it reads an image archi
 registry image, verifies every digest, and applies the layers without running or
 extracting anything. Advisories come from the local database (lafke host db update).
 
+--registry-auth reads a private image with the login Docker stored for its registry, in
+config.json or through a docker-credential-* helper. It is sent only to that registry
+and the token service it names.
+
 For a registry image, --signature-key, or --signature-identity with
 --signature-issuer, also requires a cosign signature of the digest by that signer:
 a Sigstore bundle attached as a referrer, or the .sig tag. A missing or rejected
 signature is a critical finding. Archives cannot be verified this way.`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, a []string) error {
 		switch scanner {
 		case "native":
-			return nativeImageScan(c, opts, a[0], platform, fail, statements, signed, archive)
+			return nativeImageScan(c, opts, a[0], platform, fail, statements, signed, archive, registryAuth)
 		case "trivy":
+			if registryAuth {
+				return opErr(fmt.Errorf("--registry-auth needs --scanner native; Trivy reads Docker's credentials itself"))
+			}
 			if platform != "" {
 				return opErr(fmt.Errorf("--platform needs --scanner native"))
 			}
@@ -103,6 +110,7 @@ signature is a critical finding. Archives cannot be verified this way.`, Args: c
 	statements.flags(c)
 	signed.flags(c)
 	c.Flags().BoolVar(&archive, "archive", false, "treat IMAGE as a local image archive")
+	c.Flags().BoolVar(&registryAuth, "registry-auth", false, "with --scanner native, use the login Docker stored for the image's registry")
 	c.Flags().StringVar(&fail, "fail-on", "high", "severity threshold")
 	c.Flags().StringVar(&scanner, "scanner", "trivy", "analysis to use: trivy or native")
 	c.Flags().StringVar(&platform, "platform", "", "with --scanner native, the image to analyze, such as linux/arm64")

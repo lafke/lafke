@@ -26,8 +26,8 @@ always uses the native analysis.
 
 - Archives written by `docker save` and OCI image archives, plain, gzip or zstd.
 - OCI image layout directories.
-- Public registry images over the OCI distribution API, with `--network allow-all`.
-  Credentials are not read, so private images cannot be pulled.
+- Registry images over the OCI distribution API, with `--network allow-all`. Without
+  `--registry-auth` the pull is anonymous.
 
 Every manifest, configuration and layer is checked against its digest. Layers are
 applied with whiteouts and opaque whiteouts into an index over one temporary file;
@@ -35,6 +35,21 @@ nothing is written under a path the image chose, and nothing in it is run. Symbo
 links resolve inside the image. From a multi-platform image one platform is
 analyzed, this machine's architecture unless `--platform` says otherwise; the others
 are listed as unchecked.
+
+### Private images
+
+```sh
+lafke container ghcr.io/owner/app:1.0 --scanner native --network allow-all --registry-auth
+```
+
+With `--registry-auth`, lafke reads the login `docker login` stored for the image's
+registry from `config.json` in `$DOCKER_CONFIG` or `~/.docker`: a `credHelpers` entry,
+then `credsStore`, then `auths`. It runs the named `docker-credential-*` program from
+`PATH` with `get`, only when the registry asks for authorization. It changes nothing.
+
+The login is sent over HTTPS to that registry and to the token service its challenge
+names, as Docker does. It is dropped when a redirect leaves the host, and no error or
+report contains it. Podman's `auth.json` is not read.
 
 ## What is checked
 

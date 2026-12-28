@@ -61,7 +61,7 @@ network is used. Advisories come from the local database: lafke host db update
 }
 
 // nativeImageScan analyzes an image with lafke's own reader.
-func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, statements vexInput, signed signatureInput, archive bool) error {
+func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, statements vexInput, signed signatureInput, archive, registryAuth bool) error {
 	var signer signature.Signer
 	if signed.given() {
 		var err error
@@ -76,6 +76,9 @@ func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn
 		var img *image.Image
 		var err error
 		registry := image.NewRegistry()
+		if registryAuth {
+			registry.Credentials = image.DockerCredentials
+		}
 		if archive {
 			img, err = image.Open(cmd.Context(), target, platform)
 		} else {
