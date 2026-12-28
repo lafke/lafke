@@ -32,7 +32,7 @@ its data.
 | Red Hat OVAL, including unpatched | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Red Hat advisories, from OSV | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | openSUSE advisories, from OSV | SUSE | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
-| SUSE OVAL, affected without a fix | SUSE | Allowed | CC BY 4.0 | [SUSE security data](https://www.suse.com/support/security/csaf/), [considerations](https://www.suse.com/blog/suse-security-data-considerations/) |
+| SUSE OVAL, fixed builds and affected without a fix | SUSE | Allowed | CC BY 4.0 | [SUSE security data](https://www.suse.com/support/security/csaf/), [considerations](https://www.suse.com/blog/suse-security-data-considerations/) |
 | Red Hat CSAF VEX, release 10 and later | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Arch security tracker | Arch Linux | **Held** | None stated | [security.archlinux.org](https://security.archlinux.org/), [terms](https://terms.archlinux.org/) |
 | MSRC CVRF API | Microsoft | Conditional | No data license; [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) | Same |
@@ -76,7 +76,7 @@ schedule.
 | Rocky Linux tracker | Not stated | Under investigation | |
 | Red Hat OVAL and CSAF VEX | Not stated | Affected, will not fix, fix deferred, out of support, under investigation | |
 | openSUSE errata, from OSV | Not stated | Fixed only | |
-| SUSE OVAL | [Once a day](https://ftp.suse.com/pub/projects/security/oval/README) | Affected without a fix | The page states CC BY 4.0 for SUSE's security data; the OVAL directory's README names no license |
+| SUSE OVAL | [Once a day](https://ftp.suse.com/pub/projects/security/oval/README) | Fixed, affected without a fix | The page states CC BY 4.0 for SUSE's security data; the OVAL directory's README names no license |
 | MSRC CVRF | Monthly, with revisions | Affected builds and the update that fixes them | Whether the API terms cover the documents' content |
 | CVE List V5 | Continuous releases | Affected and unaffected ranges | |
 | EPSS | Daily | Score and percentile | Redistribution |

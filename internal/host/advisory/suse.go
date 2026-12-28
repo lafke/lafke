@@ -14,20 +14,27 @@ const suseOVALURL = "https://ftp.suse.com/pub/projects/security/oval/"
 type suseCriteria struct {
 	Criteria  []suseCriteria `xml:"criteria"`
 	Criterion []struct {
+		Test    string `xml:"test_ref,attr"`
 		Comment string `xml:"comment,attr"`
 	} `xml:"criterion"`
 }
 
-// affected adds the packages the criteria call affected, which is how SUSE writes a
-// vulnerability that has no released fix.
-func (c suseCriteria) affected(into map[string]bool) {
+// packages adds what the criteria name. SUSE calls a package with no released fix
+// affected, and names a fixed build as installed, with a test that holds for older ones.
+func (c suseCriteria) packages(affected map[string]bool, fixed map[string]string) {
 	for _, x := range c.Criterion {
 		if name, ok := strings.CutSuffix(x.Comment, " is affected"); ok && name != "" && !strings.Contains(name, " ") {
-			into[name] = true
+			affected[name] = true
+		}
+		// name-version-release
+		if build, ok := strings.CutSuffix(x.Comment, " is installed"); ok && !strings.Contains(build, " ") {
+			if parts := strings.Split(build, "-"); len(parts) > 2 {
+				fixed[strings.Join(parts[:len(parts)-2], "-")] = x.Test
+			}
 		}
 	}
 	for _, x := range c.Criteria {
-		x.affected(into)
+		x.packages(affected, fixed)
 	}
 }
 
@@ -46,9 +53,10 @@ type suseDefinition struct {
 	Criteria []suseCriteria `xml:"criteria"`
 }
 
-// suseUnfixed adds what SUSE lists as affecting one openSUSE release with no fix, from
-// the OVAL file that includes it.
-func (f *Fetcher) suseUnfixed(ctx context.Context, d *Dataset, release string) error {
+// suse adds what SUSE states for one openSUSE release, fixed builds and packages with
+// no released fix, from the OVAL file that includes both. The errata in OSV do not list
+// the fixes a release inherited from SUSE Linux Enterprise.
+func (f *Fetcher) suse(ctx context.Context, d *Dataset, release string) error {
 	name := "opensuse.leap." + release
 	if release == "tumbleweed" {
 		name = "opensuse.tumbleweed"
@@ -68,26 +76,60 @@ func (f *Fetcher) suseUnfixed(ctx context.Context, d *Dataset, release string) e
 	return nil
 }
 
+type suseElement struct {
+	ID    string `xml:"id,attr"`
+	State struct {
+		Ref string `xml:"state_ref,attr"`
+	} `xml:"state"`
+	EVR struct {
+		Operation string `xml:"operation,attr"`
+		Value     string `xml:",chardata"`
+	} `xml:"evr"`
+}
+
 func readSUSEOVAL(r io.Reader) ([]Record, error) {
 	dec := xml.NewDecoder(r)
 	var out []Record
+	// A fixed build's version is in a state its test names, both after the definitions.
+	type pending struct {
+		rec  Record
+		test string
+	}
+	var waiting []pending
+	tests, states := map[string]string{}, map[string]string{}
+	wanted := map[string]bool{}
 	definitions := 0
 	for {
 		token, err := dec.Token()
 		if errors.Is(err, io.EOF) {
-			return nil, errors.New("the file ends before its definitions do")
+			return nil, errors.New("the file ends before its states do")
 		}
 		if err != nil {
 			return nil, err
 		}
-		if end, ok := token.(xml.EndElement); ok && end.Name.Local == "definitions" {
-			if definitions == 0 {
-				return nil, errors.New("no definition could be read; the format may have changed")
-			}
-			return out, nil
+		if end, ok := token.(xml.EndElement); ok && end.Name.Local == "states" {
+			break
 		}
 		start, ok := token.(xml.StartElement)
-		if !ok || start.Name.Local != "definition" {
+		if !ok {
+			continue
+		}
+		switch start.Name.Local {
+		case "rpminfo_test", "rpminfo_state":
+			var e suseElement
+			if err := dec.DecodeElement(&e, &start); err != nil {
+				return nil, err
+			}
+			if start.Name.Local == "rpminfo_test" {
+				if wanted[e.ID] {
+					tests[e.ID] = e.State.Ref
+				}
+			} else if e.EVR.Operation == "less than" {
+				states[e.ID] = strings.TrimPrefix(strings.TrimSpace(e.EVR.Value), "0:")
+			}
+			continue
+		case "definition":
+		default:
 			continue
 		}
 		var def suseDefinition
@@ -99,13 +141,13 @@ func readSUSEOVAL(r io.Reader) ([]Record, error) {
 			continue
 		}
 		definitions++
-		names := map[string]bool{}
+		affected, fixed := map[string]bool{}, map[string]string{}
 		for _, c := range def.Criteria {
-			c.affected(names)
+			c.packages(affected, fixed)
 		}
 		// The kernel's source package builds no kernel; each flavor is built from its own.
-		if names["kernel-source"] {
-			names["kernel-default"], names["kernel-rt"], names["kernel-64kb"] = true, true, true
+		if affected["kernel-source"] {
+			affected["kernel-default"], affected["kernel-rt"], affected["kernel-64kb"] = true, true, true
 		}
 		rec := Record{ID: id, Status: Open, Severity: severityName(def.Metadata.Advisory.Severity)}
 		for _, c := range def.Metadata.Advisory.CVE {
@@ -115,9 +157,24 @@ func readSUSEOVAL(r io.Reader) ([]Record, error) {
 				rec.Vector = vector
 			}
 		}
-		for pkg := range names {
+		for pkg := range affected {
 			rec.Package = SourceKey(pkg)
 			out = append(out, rec)
 		}
+		rec.Status = Fixed
+		for pkg, test := range fixed {
+			rec.Package, wanted[test] = pkg, true
+			waiting = append(waiting, pending{rec, test})
+		}
 	}
+	if definitions == 0 {
+		return nil, errors.New("no definition could be read; the format may have changed")
+	}
+	for _, p := range waiting {
+		// A test without an upper bound names no fixed version.
+		if p.rec.Fixed = states[tests[p.test]]; p.rec.Fixed != "" {
+			out = append(out, p.rec)
+		}
+	}
+	return out, nil
 }

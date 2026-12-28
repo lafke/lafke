@@ -232,7 +232,7 @@ depends on what you update.
 | AlmaLinux | rpm | Errata in OSV, and Red Hat's unfixed list | What Red Hat lists for its own build is reported as potentially affected, never as confirmed. Releases 8 and 9 only. |
 | Arch Linux | pacman | None | The tracker states no license for its data, so packages are reported as not checked. |
 | RHEL | rpm | Errata in OSV, and what Red Hat lists as unfixed: OVAL for releases 8 and 9, CSAF VEX from 10 | Includes unfixed and under investigation. Extended update support streams are not used. |
-| openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV, and SUSE's OVAL with affected packages | Includes what SUSE lists as affected with no released fix. |
+| openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV, and SUSE's OVAL | OVAL adds the fixes Leap takes from SUSE Linux Enterprise, and what SUSE lists as affected with no released fix. |
 | Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
 | Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 36 months, or all with `--source msrc:all`. |
 | macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |

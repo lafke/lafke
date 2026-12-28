@@ -22,7 +22,7 @@ const suseSample = `<?xml version="1.0" encoding="UTF-8"?>
   <criterion comment="openSUSE Leap 16.0 is installed"/>
   <criteria operator="OR">
    <criteria operator="AND">
-    <criterion comment="libfixed-1.2-1.1 is installed"/>
+    <criterion test_ref="t1" comment="libfixed-devel-1.2-1.1 is installed"/>
     <criterion comment="libfixed is signed with openSUSE key"/>
    </criteria>
    <criterion comment="bluez is affected"/>
@@ -32,7 +32,12 @@ const suseSample = `<?xml version="1.0" encoding="UTF-8"?>
  </criteria>
 </definition>
 </definitions>
-<tests/>
+<tests>
+<rpminfo_test id="t1"><object object_ref="o1"/><state state_ref="s1"/></rpminfo_test>
+</tests>
+<states>
+<rpminfo_state id="s1"><arch operation="pattern match">(x86_64)</arch><evr datatype="evr_string" operation="less than">0:1.2-1.1</evr></rpminfo_state>
+</states>
 </oval_definitions>`
 
 func TestReadSUSEOVAL(t *testing.T) {
@@ -43,17 +48,21 @@ func TestReadSUSEOVAL(t *testing.T) {
 	var names []string
 	for _, r := range records {
 		names = append(names, r.Package)
-		if r.ID != "CVE-2026-1000" || r.Status != Open || r.Fixed != "" || r.Severity != "high" || r.CVSS != 8.6 {
+		status, fix := Open, ""
+		if r.Package == "libfixed-devel" {
+			status, fix = Fixed, "1.2-1.1"
+		}
+		if r.ID != "CVE-2026-1000" || r.Status != status || r.Fixed != fix || r.Severity != "high" || r.CVSS != 8.6 {
 			t.Errorf("record %+v", r)
 		}
 	}
 	slices.Sort(names)
-	want := []string{"src:bluez", "src:kernel-64kb", "src:kernel-default", "src:kernel-rt", "src:kernel-source"}
+	want := []string{"libfixed-devel", "src:bluez", "src:kernel-64kb", "src:kernel-default", "src:kernel-rt", "src:kernel-source"}
 	if !slices.Equal(names, want) {
 		t.Fatalf("got %v, want %v", names, want)
 	}
 	for name, damaged := range map[string]string{
-		"cut short":      suseSample[:400],
+		"cut short":      suseSample[:len(suseSample)-60],
 		"no definitions": "<oval_definitions><definitions></definitions></oval_definitions>",
 	} {
 		if _, err := readSUSEOVAL(strings.NewReader(damaged)); err == nil {
