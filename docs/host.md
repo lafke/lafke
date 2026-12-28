@@ -406,22 +406,57 @@ pairs: TP 828, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; 
 false positives are entries the tracker marks undetermined.
 
 These numbers show agreement with vendor data on these inputs. They do not measure how
-complete that data is. There are no independent cases for Alpine, AlmaLinux, Rocky,
-openSUSE, Windows, macOS or the language ecosystems, and nothing was measured on a
-real macOS or Windows machine.
+complete that data is.
+
+### Held-out cases
+
+`heldout.json` holds 1207 decided cases from publications lafke does not match against,
+or other ones than above: the Red Hat Security Data API, the Ubuntu CVE API, AlmaLinux's
+`errata.json`, Rocky Linux's Apollo API, SUSE's CSAF VEX, the secfixes of Alpine's
+APKBUILDs, and GitHub's advisories for the language ecosystems. They were collected once
+(`-collect-heldout`) and have not been changed since.
+
+| Run | TP | FP | TN | FN | Precision | Recall | F1 | FPR |
+|---|---|---|---|---|---|---|---|---|
+| First, the held-out result | 549 | 7 | 584 | 67 | 0.987 | 0.891 | 0.937 | 0.012 |
+| After the three fixes it led to; no longer held out | 603 | 4 | 587 | 13 | 0.993 | 0.979 | 0.986 | 0.007 |
+
+No case was answered unknown. Five more cases, which Ubuntu marks as needing triage,
+have no label; lafke reported all five as affected.
+
+The fixes were: fixed builds are read from SUSE's OVAL (openSUSE recall was 0.117), Rocky
+Linux's repository errata are read as well as OSV, and a record that names a fixed version
+now outranks one that names no version at all. The 17 differences left:
+
+| Cases | Cause |
+|---|---|
+| 7 openSUSE | The case's version, such as `3.0.6-0.1`, sorts after the backports build `3.0.6-bp160.1.1` under rpm's rules. |
+| 2 openSUSE | SUSE's CSAF lists the package as known affected; its OVAL names a fixed build. |
+| 2 Rocky Linux | The repository errata list the fix for `cups-libs` only, not for `cups`. |
+| 2 Go | The Go database lists no fix; GitHub's advisory does. Lafke reports them. |
+| 1 Java | The collector built a wrong older version from the range `= 2.0.0`. |
+| 1 Alpine, 1 AlmaLinux | The publication lists a later fixed build than the case names. |
+
+There are no cases for Arch Linux, Fedora, Windows or macOS, and nothing was measured on
+a real macOS or Windows machine.
 
 ### Time and memory
 
-Seven runs each; median, with minimum and maximum.
-
 | Measurement | Wall time | Peak resident memory |
 |---|---|---|
-| `lafke host`, 599 components | 1.2 s (1.2 to 2.9, the first run cold) | 62 to 65 MiB for lafke itself; 143 MiB for the largest program it runs |
-| `lafke rootfs`, a small RHEL 9 tree (61 components, the RHEL data) | 1.0 s (1.0 to 1.0) | 36 MiB |
-| `lafke container`, `redhat/ubi9` from the registry (one run) | 5.8 s | 194 MiB |
+| `lafke host`, 598 components, 7 runs | 0.99 s (0.89 to 1.50) | 73 to 79 MiB for lafke itself; about 300 MiB for the whole process tree |
+| `lafke rootfs`, a small RHEL 9 tree (61 components), 7 runs | 1.3 s (1.2 to 1.4) | 37 to 39 MiB |
+| `lafke container`, `redhat/ubi9` from the registry, one run | 6.2 s | 192 MiB |
 
-`lafke host db update` needs more: the Ubuntu export is about 1 GB, and updating the
-data of two Ubuntu releases took 3.4 minutes with a peak of 1063 MiB.
+`lafke host db update`, from the network, on a machine with other load:
+
+| Source | Wall time | Peak resident memory |
+|---|---|---|
+| Ubuntu 22.04 and 24.04, together | 70.5 s; 2.5 s when unchanged | 134 MiB |
+| RHEL 10 | 110 s | 78 MiB |
+| AlmaLinux 10 | 118 s | 67 MiB |
+| openSUSE Leap 16.0 | 26 s | 123 MiB |
+| Each other source | 49 s or less | 179 MiB or less |
 
 ### Compared with other scanners
 
@@ -438,21 +473,34 @@ under investigation or potentially affected.
 | `ubuntu:24.04` | `541f4bc68ba6` | 44 | 0 | 35 | 42 |
 | `alpine:3.20` | `d9e853e87e55` | 1 | 0 | 1 | 3 |
 | `almalinux:9` | `02df05719ef2` | 89 | 394 | 80 | 467 |
-| `rockylinux:9` | `033038638088` | 68 | 6 | 69 | 453 |
+| `almalinux:10` | `ccf217024b3d` | 96 | 273 | 82 | 348 |
+| `rockylinux:9` | `033038638088` | 69 | 9 | 69 | 453 |
 | `redhat/ubi9` | `2d21cd0f4df6` | 379 | 8 | 387 | 379 |
+| `redhat/ubi10` | `ed981255cbea` | 263 | 8 | 0 | 263 |
+| `opensuse/leap:16.0` | `709fcfbedc4c` | 80 | 0 | 0 | 0 |
+| `fedora:latest` | `a7d72ba2745b` | 0, not checked | 0 | 0 | 47 |
 | `python:3.12-slim` | `df5f432edede` | 140 | 1 | 124 | 139 |
 | `node:20-alpine` | `fb4cd12c85ee` | 105 | 0 | 105 | 166 |
 
 | Difference | Cause |
 |---|---|
-| `almalinux:9`, 387 only in Grype | 385 are in lafke as possible: Red Hat lists them unfixed, and AlmaLinux publishes no statement. 2 are absent. |
-| `almalinux:9`, 9 only in lafke | `curl-minimal` fixes in an AlmaLinux advisory (ALSA-2026:100686) |
-| `rockylinux:9`, 385 only in Grype | unfixed by Red Hat's data, which lafke does not apply to Rocky Linux |
-| `rockylinux:9`, 1 only in Trivy | a fix in Rocky's update metadata (CVE-2026-152923) that the OSV export lacks |
+| `almalinux:9`, Grype only | Red Hat lists them unfixed and AlmaLinux publishes no statement: lafke lists them as possible. 2 are absent. |
+| `almalinux:9` 9 and `almalinux:10` 13 only in lafke | Fixes in AlmaLinux advisories, such as `curl-minimal` in ALSA-2026:100686 |
+| `rockylinux:9`, 384 only in Grype | Unfixed by Red Hat's data, which lafke does not apply to Rocky Linux |
 | `redhat/ubi9`, 8 only in Trivy | lafke lists them as under investigation |
+| `opensuse/leap:16.0`, 80 only in lafke | Neither tool reported anything for this image, so these have no second opinion |
 | `debian`, `python`, 1 only in lafke | CVE-2025-8941, undetermined in Debian's tracker: a lafke false positive |
-| `ubuntu:24.04`, 1 only in Trivy, 2 only in lafke | a fix in a pocket the OSV export lacks; two entries OSV lists as open |
+| `ubuntu:24.04`, 1 only in Trivy, 2 only in lafke | A fix in a pocket the OSV export lacks; two entries OSV lists as open |
 | `node:20-alpine`, 61 only in Grype | Node.js 20 after its end of support, not analyzed individually |
+
+| Across the 13 images, one run each | Wall time | Peak resident memory |
+|---|---|---|
+| lafke | 2.3 to 7.3 s | 42 to 267 MiB |
+| Trivy | 1.5 to 5.4 s | 112 to 196 MiB |
+| Grype | 32 to 75 s | 193 to 259 MiB |
+
+Operating system package counts agree with Syft 1.58.0 on all 13 images, once Syft's
+`gpg-pubkey` entries are set aside.
 
 CVE-2026-5713 on `python:3.12-slim`, whose CVE record gives a range that its own
 description contradicts, is now reported as undetermined rather than affected.
