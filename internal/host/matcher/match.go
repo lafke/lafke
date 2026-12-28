@@ -45,6 +45,7 @@ func Match(inv inventory.Inventory, load Loader, now time.Time) Result {
 		indexes: map[string]map[string][]advisory.Record{}, unmapped: map[string][]string{}}
 	m.packages()
 	m.tools()
+	m.libraries()
 	m.platform()
 	m.endOfLife()
 	m.enrich()

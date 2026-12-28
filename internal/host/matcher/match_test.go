@@ -329,3 +329,37 @@ func TestModuleStreamsDoNotReplaceEachOther(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestLibraries(t *testing.T) {
+	lib := func(eco, name, version string) inventory.Component {
+		return inventory.Component{Kind: inventory.KindLibrary, Ecosystem: eco, Name: name, Version: version, Evidence: "test"}
+	}
+	data := loader(nil,
+		set("osv:pypi", advisory.Record{Package: "pyyaml", ID: "CVE-1", Status: advisory.Fixed, Fixed: "5.4"}),
+		set("osv:golang", advisory.Record{Package: "stdlib", ID: "CVE-2", Status: advisory.Fixed, Introduced: "1.26.0-0", Fixed: "1.26.3"}),
+		set("osv:maven", advisory.Record{Package: "org.apache.logging.log4j:log4j-core", ID: "CVE-3", Status: advisory.Fixed, Introduced: "2.0-beta9", Fixed: "2.15.0"}),
+	)
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{
+		lib("pypi", "PyYAML", "5.3.1"), lib("golang", "stdlib", "v1.26.1"),
+		lib("maven", "org.apache.logging.log4j:log4j-core", "2.14.1"),
+		// The same name in another ecosystem is another package.
+		lib("npm", "pyyaml", "1.0.0"),
+		lib("maven", "unversioned", ""),
+	}}
+	r := matcher.Match(inv, data, now)
+	want := []string{
+		"known-vulnerability:CVE-1 host:pypi:pyyaml@5.3.1",
+		"known-vulnerability:CVE-2 host:golang:stdlib@v1.26.1",
+		"known-vulnerability:CVE-3 host:maven:org.apache.logging.log4j:log4j-core@2.14.1",
+	}
+	if got := keys(r); !slices.Equal(got, want) {
+		t.Fatalf("got %v", got)
+	}
+	// npm data is missing, which fails rather than reads as clean.
+	if got := checkStatus(r, "data:osv:npm"); len(got) != 1 || !strings.HasPrefix(got[0], "failed") {
+		t.Fatalf("%v", got)
+	}
+	if got := checkStatus(r, "vulnerabilities:unmatched"); len(got) != 1 {
+		t.Fatalf("%v", got)
+	}
+}

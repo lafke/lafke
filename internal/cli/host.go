@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -151,6 +152,21 @@ func hostNetwork(opts *options) (pkgpolicy.Network, error) {
 	return scanOptions(opts, pol)
 }
 
+// expandSources replaces the libraries shorthand with every ecosystem's feed.
+func expandSources(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if id != "libraries" {
+			out = append(out, id)
+			continue
+		}
+		for _, ecosystem := range slices.Sorted(maps.Keys(advisory.Libraries)) {
+			out = append(out, advisory.LibraryDataset(ecosystem))
+		}
+	}
+	return out
+}
+
 func newHostDBCommand(opts *options) *cobra.Command {
 	db := &cobra.Command{Use: "db", Short: "Manage the local vulnerability database used by lafke host"}
 
@@ -161,7 +177,9 @@ func newHostDBCommand(opts *options) *cobra.Command {
 		Long: `Download public advisory feeds into the local database. Which feeds are asked
 for follows from the operating system; the requests carry nothing about installed
 software. A feed that fails keeps its previous copy. --source selects feeds by
-name, such as debian:trixie, ubuntu:24.04, msrc, cve or kev.`,
+name, such as debian:trixie, ubuntu:24.04, msrc, cve, osv:npm or kev.
+--source libraries selects every language ecosystem that lafke artifact,
+container and rootfs match against.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			net, err := hostNetwork(opts)
@@ -185,6 +203,7 @@ name, such as debian:trixie, ubuntu:24.04, msrc, cve or kev.`,
 					fmt.Fprintf(out, "%-16s skipped: add --source cve (several hundred MB) to check upstream Python, PHP, OpenSSL and git installs\n", "cve")
 				}
 			}
+			ids = expandSources(ids)
 			failed := 0
 			advisory.Update(cmd.Context(), hostFetcher(), store, ids, func(r advisory.Result) {
 				if r.Err != nil {

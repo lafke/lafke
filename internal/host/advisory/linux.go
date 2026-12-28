@@ -102,7 +102,8 @@ type osvRecord struct {
 			Name      string `json:"name"`
 			Ecosystem string `json:"ecosystem"`
 		} `json:"package"`
-		Ranges []struct {
+		Versions []string `json:"versions"`
+		Ranges   []struct {
 			Type   string `json:"type"`
 			Events []struct {
 				Introduced   string `json:"introduced"`

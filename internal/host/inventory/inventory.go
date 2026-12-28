@@ -15,6 +15,8 @@ const (
 	KindTool        = "tool"
 	KindApplication = "application"
 	KindUpdate      = "installed-update"
+	// KindLibrary is a language package: one an application ships or depends on.
+	KindLibrary = "library"
 )
 
 // SystemOrigin starts the origin of a tool that a distribution or the operating
@@ -74,6 +76,11 @@ type Component struct {
 	Running bool
 	// Evidence says how the version was determined.
 	Evidence string
+	// License is what the package's own metadata declares, unverified.
+	License string
+	// SHA256 is the hex digest of the file the component was read from, when the
+	// file is the component.
+	SHA256 string
 }
 
 // SourceName is the name advisories are looked up by.

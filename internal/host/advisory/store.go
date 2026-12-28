@@ -93,7 +93,7 @@ func (s Store) List() []string {
 	for _, m := range matches {
 		name := strings.TrimSuffix(filepath.Base(m), ".json.gz")
 		// The file name replaces the colon that separates a source from its release.
-		for _, prefix := range []string{"debian", "ubuntu", "alpine", "almalinux", "rocky", "rhel", "opensuse"} {
+		for _, prefix := range []string{"debian", "ubuntu", "alpine", "almalinux", "rocky", "rhel", "opensuse", "osv"} {
 			if rest, ok := strings.CutPrefix(name, prefix+"-"); ok {
 				name = prefix + ":" + rest
 				break

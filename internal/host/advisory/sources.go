@@ -85,7 +85,7 @@ func safeName(s string) bool {
 // that yields nothing is an error: an empty database would read as a clean host.
 func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) (Dataset, error) {
 	kind, arg, _ := strings.Cut(id, ":")
-	if arg != "" && !safeName(arg) {
+	if arg != "" && !safeName(arg) && !(kind == "osv" && Libraries[arg] != "") {
 		return Dataset{}, fmt.Errorf("invalid dataset %q", id)
 	}
 	d := Dataset{Schema: Schema, ID: id, FetchedAt: f.Now().UTC()}
@@ -131,6 +131,8 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 		err = f.msrc(ctx, &d, arg == "all")
 	case "cve":
 		err = f.cve(ctx, &d)
+	case "osv":
+		err = f.library(ctx, &d, arg)
 	case "eol":
 		err = f.eol(ctx, &d)
 	case "kev":

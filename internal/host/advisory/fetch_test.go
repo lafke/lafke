@@ -456,3 +456,15 @@ func TestMSRCReusesUnchangedMonths(t *testing.T) {
 		t.Fatalf("%v %v", ids, web.asked)
 	}
 }
+
+func TestLibraryFeed(t *testing.T) {
+	d := fetch(t, "osv:pypi", map[string]string{"https://osv-vulnerabilities.storage.googleapis.com/PyPI/all.zip": zipOf(t, map[string]string{
+		"GHSA-a.json": `{"id":"GHSA-a","aliases":["CVE-2026-1"],"affected":[{"package":{"name":"Py_YAML","ecosystem":"PyPI"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"5.4"}]}]}]}`,
+		"MAL-1.json":  `{"id":"MAL-1","affected":[{"package":{"name":"evil","ecosystem":"PyPI"},"versions":["1.0","1.1"]}]}`,
+		"gone.json":   `{"id":"GHSA-b","withdrawn":"2026-01-01T00:00:00Z","affected":[{"package":{"name":"x","ecosystem":"PyPI"},"versions":["1"]}]}`,
+	})})
+	r := one(t, d, "py-yaml", "CVE-2026-1")
+	if r.Fixed != "5.4" || len(d.Records) != 3 || d.ID != "osv:pypi" {
+		t.Fatalf("%+v", d.Records)
+	}
+}
