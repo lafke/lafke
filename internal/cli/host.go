@@ -251,6 +251,16 @@ container and rootfs match against.`,
 				}
 			}
 			ids = expandSources(ids)
+			// A source named with --source is still refused, by the fetcher.
+			if len(sources) == 0 {
+				ids = slices.DeleteFunc(ids, func(id string) bool {
+					p := advisory.Policy(id)
+					if p.Use == advisory.Held {
+						fmt.Fprintf(out, "%-16s held: %s\n", id, p.Reason)
+					}
+					return p.Use == advisory.Held
+				})
+			}
 			failed := 0
 			advisory.Update(cmd.Context(), hostFetcher(), store, ids, func(r advisory.Result) {
 				if r.Err != nil {
@@ -259,6 +269,9 @@ container and rootfs match against.`,
 					return
 				}
 				fmt.Fprintf(out, "%-16s %d entries\n", r.ID, r.Entries)
+				if r.ID == "nvd" {
+					fmt.Fprintln(out, advisory.Policy(r.ID).Attribution)
+				}
 			})
 			if failed > 0 {
 				return opErr(fmt.Errorf("%d of %d feeds failed; their previous copies are unchanged", failed, len(ids)))
@@ -283,16 +296,28 @@ container and rootfs match against.`,
 					ids = append(ids, id)
 				}
 			}
+			var notices []string
 			for _, id := range ids {
+				p := advisory.Policy(id)
+				if p.Use == advisory.Held {
+					fmt.Fprintf(out, "%-16s held: %s\n", id, p.Reason)
+					continue
+				}
 				d, err := store.Load(id)
+				if err == nil && p.Attribution != "" && !slices.Contains(notices, p.Attribution) {
+					notices = append(notices, p.Attribution)
+				}
 				switch {
 				case errors.Is(err, advisory.ErrMissing):
 					fmt.Fprintf(out, "%-16s not downloaded\n", id)
 				case err != nil:
 					fmt.Fprintf(out, "%-16s damaged\n", id)
 				default:
-					fmt.Fprintf(out, "%-16s %s, %d entries, from %s\n", id, d.FetchedAt.Format(time.RFC3339), d.Len(), d.URL)
+					fmt.Fprintf(out, "%-16s %s, %d entries, %s, from %s\n", id, d.FetchedAt.Format(time.RFC3339), d.Len(), p.License, d.URL)
 				}
+			}
+			for _, n := range notices {
+				fmt.Fprintln(out, n)
 			}
 			return nil
 		},

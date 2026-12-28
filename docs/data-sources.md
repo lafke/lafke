@@ -1,0 +1,71 @@
+# Vulnerability data sources
+
+Which data `lafke host`, `artifact`, `rootfs` and `container` read, and on what terms.
+The terms were read on 2026-12-28. This is a record of what each publisher states, not
+legal advice.
+
+`lafke host db update` is the only step that downloads anything. Each machine downloads
+directly from the publisher. Lafke ships no vulnerability data and republishes none.
+
+## Policy
+
+| Class | Meaning |
+|---|---|
+| Allowed | A stated license or term permits fetching, keeping, using and redistributing with attribution. Fetched by default. |
+| Conditional | Permitted under a restriction Lafke keeps: local use only, nothing redistributed. Fetched by default. |
+| Held | No terms for the data were found. Not fetched, and a copy on disk is not read. No option enables it. |
+
+A held or missing source never reads as a clean result: the scan reports the check as
+failed or unchecked. The license of a project's software is not taken as the license of
+its data.
+
+## Sources
+
+| Source | Publisher | Class | Data license | Where it is stated |
+|---|---|---|---|---|
+| Debian, from OSV | Debian; converted by OSV.dev | Allowed | CC BY 4.0 (conversion) | [OSV data license](https://github.com/google/osv.dev/blob/master/vulnfeeds/DATA_LICENSE.md) |
+| Ubuntu, from OSV | Canonical | Allowed | CC BY-SA 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| Alpine secdb | Alpine Linux | Allowed | CC BY-SA 4.0 | [license.txt](https://secdb.alpinelinux.org/license.txt) |
+| AlmaLinux errata, from OSV | AlmaLinux OS Foundation | Allowed | MIT | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| Rocky Linux errata, from OSV | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/); OSV lists it as BSD |
+| Red Hat advisories, from OSV | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
+| openSUSE advisories, from OSV | SUSE | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| Arch security tracker | Arch Linux | **Held** | None stated | [security.archlinux.org](https://security.archlinux.org/), [terms](https://terms.archlinux.org/) |
+| MSRC CVRF API | Microsoft | Conditional | No data license; [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) | Same |
+| CVE List V5 | CVE Program | Allowed | CVE terms of use | [cve.org](https://www.cve.org/legal/termsofuse) |
+| Node.js security-wg | Node.js | Allowed | MIT | [LICENSE.md](https://github.com/nodejs/security-wg/blob/main/LICENSE.md) |
+| Go vulnerability database, from OSV | Go team | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| OSV queries (npm, pnpm, Yarn, Bun, Deno) | GitHub Advisory Database through OSV.dev | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| OSV language ecosystems | OSV.dev | Allowed | Per database: CC BY 4.0, CC0 1.0, MIT, Apache 2.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| .NET release metadata | .NET Foundation | Allowed | MIT | [LICENSE.TXT](https://github.com/dotnet/core/blob/main/LICENSE.TXT) |
+| CISA KEV | CISA | Allowed | CC0 1.0 | [license.txt](https://www.cisa.gov/sites/default/files/licenses/kev/license.txt) |
+| FIRST EPSS | FIRST, Empirical Security | Conditional | Free to use, attribution requested | [EPSS FAQ](https://www.first.org/epss/faq) |
+| NVD data feeds | NIST | Allowed | US government data; [terms of use](https://nvd.nist.gov/developers/terms-of-use) | Same |
+| endoflife.date | endoflife.date contributors | Allowed | MIT | [LICENSE](https://github.com/endoflife-date/endoflife.date/blob/master/LICENSE) |
+
+### Conditions that apply
+
+| Source | Automated download and local storage | Commercial use | Redistribution | Attribution and limits |
+|---|---|---|---|---|
+| CC BY, CC BY-SA, MIT, Apache 2.0, CC0 sources | Permitted; published as downloads or APIs | Permitted | Permitted under the same license; CC BY-SA requires the same license for adaptations | Attribution, except CC0. Reports carry `license` and `attribution` for each dataset. |
+| CVE List V5 | Permitted | Permitted | Permitted with the CVE notice | CVE is a trademark of The MITRE Corporation. |
+| MSRC | The API is published for applications; copies are limited to what the application's use needs | Not excluded | Not permitted | The terms forbid excessive requests. Unchanged months are not downloaded again. |
+| EPSS | Published as a daily download | Not excluded | No grant found | "EPSS scores are from FIRST." |
+| NVD | Permitted | Permitted | US government work | "This product uses the NVD API but is not endorsed or certified by the NVD." Lafke reads the data feeds, not the API. |
+
+Third-party content: advisories link to pages under their own licenses. Lafke stores
+identifiers, package names, versions, ratings and scores, and does not fetch those links.
+
+Open questions:
+
+- The MSRC documents carry no data license, and the Microsoft APIs Terms of Use do not
+  name the CVRF API. Lafke treats them as applying and keeps the data local.
+- The Debian security tracker states no license. Lafke does not fetch it; it reads the
+  OSV conversion, whose publisher states CC BY 4.0.
+
+## What the choice of source costs
+
+| Change | Effect |
+|---|---|
+| Debian from OSV instead of the tracker export | Entries without a CVE (`TEMP-` identifiers) are gone, and entries Debian has not determined read as open. |
+| Arch held | Arch Linux packages are listed and not checked. |

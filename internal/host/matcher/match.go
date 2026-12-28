@@ -68,6 +68,15 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	if d, ok := m.loaded[id]; ok {
 		return d
 	}
+	if p := advisory.Policy(id); p.Use == advisory.Held {
+		m.loaded[id] = nil
+		status := inventory.StatusUnchecked
+		if required {
+			status = inventory.StatusFailed
+		}
+		m.check("data:"+id, status, "not evaluated: "+p.Reason)
+		return nil
+	}
 	d, err := m.load(id)
 	if err != nil {
 		m.loaded[id] = nil
@@ -89,7 +98,9 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	for _, gap := range d.Gaps {
 		m.check("data:"+id, inventory.StatusUnchecked, gap)
 	}
-	m.out.Data = append(m.out.Data, finding.DataSource{ID: id, URL: d.URL, FetchedAt: d.FetchedAt.UTC().Format(time.RFC3339), Coverage: d.Window})
+	p := advisory.Policy(id)
+	m.out.Data = append(m.out.Data, finding.DataSource{ID: id, URL: d.URL, FetchedAt: d.FetchedAt.UTC().Format(time.RFC3339), Coverage: d.Window,
+		License: p.License, Attribution: p.Attribution})
 	if age := m.now.Sub(d.FetchedAt); age > StaleAfter {
 		m.out.Findings = append(m.out.Findings, finding.Finding{
 			ID: "host:database-stale", Severity: finding.SeverityLow, Title: "Vulnerability data is out of date",

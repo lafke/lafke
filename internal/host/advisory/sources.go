@@ -2,7 +2,6 @@ package advisory
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -88,20 +87,18 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	if arg != "" && !safeName(arg) && !(kind == "osv" && Libraries[arg] != "") {
 		return Dataset{}, fmt.Errorf("invalid dataset %q", id)
 	}
+	if p := Policy(id); p.Use == Held {
+		return Dataset{}, fmt.Errorf("%s: %w: %s", id, ErrHeld, p.Reason)
+	}
 	d := Dataset{Schema: Schema, ID: id, FetchedAt: f.Now().UTC()}
 	var err error
 	switch kind {
 	case "debian":
 		err = f.debian(ctx, &d, arg)
-		if version, ok := retiredDebian[arg]; ok && errors.Is(err, errRetired) {
-			err = f.debianArchive(ctx, &d, arg, version)
-		}
 	case "ubuntu":
 		err = f.ubuntu(ctx, &d, arg)
 	case "alpine":
 		err = f.alpine(ctx, &d, arg)
-	case "arch":
-		err = f.arch(ctx, &d)
 	case "almalinux":
 		err = f.errata(ctx, &d, "AlmaLinux", func(e string) bool { return e == "AlmaLinux:"+arg })
 	case "rocky":

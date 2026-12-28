@@ -97,26 +97,75 @@ func one(t *testing.T, d advisory.Dataset, pkg, id string) advisory.Record {
 	return got[0]
 }
 
+const debianZip = "https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip"
+
+func debianCVE(cve, release, events, urgency string) string {
+	return `{"id":"DEBIAN-` + cve + `","upstream":["` + cve + `"],"affected":[{"package":{"name":"openssl","ecosystem":"Debian:` + release +
+		`"},"ranges":[{"type":"ECOSYSTEM","events":[` + events + `]}],"ecosystem_specific":{"urgency":"` + urgency + `"}}]}`
+}
+
 func TestDebian(t *testing.T) {
-	d := fetch(t, "debian:trixie", map[string]string{"https://security-tracker.debian.org/tracker/data/json": `{
-	 "openssl": {
-	  "CVE-1": {"releases": {"trixie": {"status":"resolved","fixed_version":"3.5.1-1","urgency":"high"}, "bookworm": {"status":"open","urgency":"low"}}},
-	  "CVE-2": {"releases": {"trixie": {"status":"open","urgency":"unimportant"}}},
-	  "CVE-3": {"releases": {"trixie": {"status":"resolved","fixed_version":"0","urgency":"not yet assigned"}}},
-	  "CVE-4": {"releases": {"trixie": {"status":"undetermined","urgency":"not yet assigned"}}},
-	  "CVE-5": {"releases": {"sid": {"status":"open","urgency":"low"}}}
-	 }}`})
+	const open, fixed = `{"introduced":"0"}`, `{"introduced":"0"},{"fixed":"3.5.1-1"}`
+	web := &feeds{bodies: map[string]string{debianZip: zipOf(t, map[string]string{
+		"DEBIAN-CVE-1.json": debianCVE("CVE-1", "13", fixed, "high"),
+		"DEBIAN-CVE-2.json": debianCVE("CVE-2", "13", open, "unimportant"),
+		"DEBIAN-CVE-3.json": debianCVE("CVE-3", "13", open, "not yet assigned"),
+		"DEBIAN-CVE-4.json": debianCVE("CVE-4", "12", open, "low"),
+		"DSA-1-1.json":      `{"id":"DSA-1-1"}`,
+	})}}
+	d, err := fetcher(web).Fetch(context.Background(), "debian:trixie", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if r := one(t, d, "openssl", "CVE-1"); r.Fixed != "3.5.1-1" || r.Severity != "high" || r.Status != advisory.Fixed {
 		t.Fatalf("fixed: %+v", r)
 	}
 	if r := one(t, d, "openssl", "CVE-2"); r.Severity != "negligible" || r.Status != advisory.Open {
 		t.Fatalf("unimportant: %+v", r)
 	}
-	if one(t, d, "openssl", "CVE-4").Status != advisory.Unknown {
-		t.Fatal("undetermined is unknown")
+	if r := one(t, d, "openssl", "CVE-3"); r.Status != advisory.Open || r.Severity != "" {
+		t.Fatalf("unrated: %+v", r)
 	}
-	if len(d.Records) != 3 {
-		t.Fatalf("never affected and other releases are left out: %+v", d.Records)
+	if len(d.Records) != 3 || d.Window == "" {
+		t.Fatalf("other releases are left out: %+v", d.Records)
+	}
+	if !slices.Equal(web.asked, []string{debianZip}) {
+		t.Fatalf("only the licensed source is asked: %v", web.asked)
+	}
+}
+
+func TestHeldSourcesAreNotFetched(t *testing.T) {
+	for _, id := range []string{"arch", "nope"} {
+		web := &feeds{}
+		if _, err := fetcher(web).Fetch(context.Background(), id, nil); !errors.Is(err, advisory.ErrHeld) || len(web.asked) != 0 {
+			t.Fatalf("%s: %v %v", id, err, web.asked)
+		}
+	}
+}
+
+// Every source a plan or the library feeds name has reviewed terms or is held with a reason.
+func TestEverySourceHasAPolicy(t *testing.T) {
+	ids := []string{"cve", "msrc", "nodejs", "go", "npm-tools", "dotnet", "eol", "kev", "epss", "nvd"}
+	for _, o := range []string{"debian", "ubuntu", "alpine", "almalinux", "rocky", "rhel", "opensuse-leap", "arch"} {
+		ids = append(ids, advisory.DistroDataset(inventory.OS{Family: "linux", ID: o, Codename: "trixie", Version: "9.1"}))
+	}
+	for ecosystem := range advisory.Libraries {
+		ids = append(ids, advisory.LibraryDataset(ecosystem))
+	}
+	for _, id := range ids {
+		p := advisory.Policy(id)
+		switch p.Use {
+		case advisory.Held:
+			if p.Reason == "" || p.Reason == advisory.Policy("nope").Reason {
+				t.Errorf("%s: held without its own reason", id)
+			}
+		case advisory.Allowed, advisory.Conditional:
+			if p.License == "" || !strings.HasPrefix(p.Terms, "https://") {
+				t.Errorf("%s: %+v", id, p)
+			}
+		default:
+			t.Errorf("%s: use %q", id, p.Use)
+		}
 	}
 }
 
@@ -140,20 +189,13 @@ func TestUbuntuPrefersTheReleaseEntryAndKeepsProFixes(t *testing.T) {
 	}
 }
 
-func TestAlpineArchAndErrata(t *testing.T) {
+func TestAlpineAndErrata(t *testing.T) {
 	alpine := fetch(t, "alpine:v3.20", map[string]string{
 		"https://secdb.alpinelinux.org/v3.20/main.json":      `{"packages":[{"pkg":{"name":"openssl","secfixes":{"3.3.2-r1":["CVE-1 GHSA-x"],"0":["CVE-2"]}}}]}`,
 		"https://secdb.alpinelinux.org/v3.20/community.json": `{"packages":[]}`,
 	})
 	if r := one(t, alpine, "openssl", "CVE-1"); r.Fixed != "3.3.2-r1" || !slices.Equal(r.Aliases, []string{"GHSA-x"}) || len(alpine.Records) != 1 {
 		t.Fatalf("%+v", alpine.Records)
-	}
-	arch := fetch(t, "arch", map[string]string{"https://security.archlinux.org/issues/all.json": `[
-	 {"name":"AVG-1","packages":["curl"],"status":"Fixed","severity":"High","fixed":"8.1-1","issues":["CVE-1"]},
-	 {"name":"AVG-2","packages":["curl"],"status":"Vulnerable","severity":"Low","fixed":null,"issues":["CVE-2"]},
-	 {"name":"AVG-3","packages":["curl"],"status":"Not affected","fixed":null,"issues":["CVE-3"]}]`})
-	if one(t, arch, "curl", "CVE-1").Fixed != "8.1-1" || one(t, arch, "curl", "CVE-2").Status != advisory.Open || len(arch.Records) != 2 {
-		t.Fatalf("%+v", arch.Records)
 	}
 	alma := fetch(t, "almalinux:9", map[string]string{"https://osv-vulnerabilities.storage.googleapis.com/AlmaLinux/all.zip": zipOf(t, map[string]string{
 		"a.json": `{"id":"ALSA-1","related":["CVE-1","CVE-2"],"summary":"Important: x","affected":[
@@ -294,7 +336,7 @@ func TestEnrichmentFeeds(t *testing.T) {
 
 func TestEmptyOrBrokenSourcesAreErrors(t *testing.T) {
 	for _, body := range []string{`{}`, `not json`, ``} {
-		if _, err := fetcher(&feeds{bodies: map[string]string{"https://security-tracker.debian.org/tracker/data/json": body}}).Fetch(context.Background(), "debian:trixie", nil); err == nil {
+		if _, err := fetcher(&feeds{bodies: map[string]string{debianZip: body}}).Fetch(context.Background(), "debian:trixie", nil); err == nil {
 			t.Fatalf("%q must fail", body)
 		}
 	}
@@ -380,12 +422,12 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
 
-// Debian drops releases it no longer supports from the tracker.
-func TestDebianReleaseMissingFromTheTracker(t *testing.T) {
-	body := `{"openssl":{"CVE-1":{"releases":{"trixie":{"status":"open"}}}}}`
-	_, err := fetcher(&feeds{bodies: map[string]string{"https://security-tracker.debian.org/tracker/data/json": body}}).Fetch(context.Background(), "debian:jessie", nil)
-	if err == nil || !strings.Contains(err.Error(), "no longer supports") {
-		t.Fatalf("err = %v", err)
+func TestDebianReleaseWithoutData(t *testing.T) {
+	other := zipOf(t, map[string]string{"DEBIAN-CVE-1.json": debianCVE("CVE-1", "13", `{"introduced":"0"}`, "low")})
+	for _, id := range []string{"debian:jessie", "debian:bookworm"} {
+		if _, err := fetcher(&feeds{bodies: map[string]string{debianZip: other}}).Fetch(context.Background(), id, nil); err == nil {
+			t.Fatalf("%s: an empty dataset would read as a clean system", id)
+		}
 	}
 }
 
@@ -414,7 +456,6 @@ func TestRedHatAndOpenSUSEErrata(t *testing.T) {
 
 func TestRetiredDebianReleaseKeepsItsPublishedFixes(t *testing.T) {
 	d := fetch(t, "debian:bullseye", map[string]string{
-		"https://security-tracker.debian.org/tracker/data/json": `{"openssl":{"CVE-2026-9":{"releases":{"trixie":{"status":"open"}}}}}`,
 		"https://osv-vulnerabilities.storage.googleapis.com/Debian/all.zip": zipOf(t, map[string]string{
 			"DLA-1-1.json": `{"id":"DLA-1-1","upstream":["CVE-2026-1","DEBIAN-CVE-2026-1"],"affected":[{"package":{"name":"openssl","ecosystem":"Debian:11"},"ranges":[{"type":"ECOSYSTEM","events":[{"introduced":"0"},{"fixed":"1.1.1w-0+deb11u9"}]}]}]}`,
 			"old.json":     `{"id":"DEBIAN-CVE-2","withdrawn":"2026-01-01T00:00:00Z","affected":[{"package":{"name":"openssl","ecosystem":"Debian:11"},"ranges":[{"type":"ECOSYSTEM","events":[{"fixed":"1"}]}]}]}`,

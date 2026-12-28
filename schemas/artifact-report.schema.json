@@ -328,6 +328,12 @@
               },
               "coverage": {
                 "type": "string"
+              },
+              "license": {
+                "type": "string"
+              },
+              "attribution": {
+                "type": "string"
               }
             }
           }

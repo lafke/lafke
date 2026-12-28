@@ -3,8 +3,7 @@ package advisory
 import (
 	"context"
 	"encoding/json"
-	"errors"
-	"io"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -12,75 +11,67 @@ import (
 )
 
 const (
-	debianURL = "https://security-tracker.debian.org/tracker/data/json"
 	alpineURL = "https://secdb.alpinelinux.org/"
-	archURL   = "https://security.archlinux.org/issues/all.json"
 	osvBucket = "https://osv-vulnerabilities.storage.googleapis.com/"
 )
 
-var errRetired = errors.New("the tracker lists nothing for this release; Debian removes releases it no longer supports")
+// debianReleases maps a codename to the version OSV names the release by.
+var debianReleases = map[string]string{
+	"stretch": "9", "buster": "10", "bullseye": "11", "bookworm": "12", "trixie": "13", "forky": "14", "duke": "15",
+}
 
-// debian reads the Debian Security Tracker, keeping one release.
+// retiredDebian are the releases OSV no longer tracks vulnerability by vulnerability.
+var retiredDebian = map[string]bool{"stretch": true, "buster": true, "bullseye": true}
+
+// debian reads OSV's conversion of the Debian security data for one release, by source
+// package, including what has no fix.
 func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error {
-	d.URL = debianURL
-	return f.reading(ctx, debianURL, func(r io.Reader) error {
-		dec := json.NewDecoder(r)
-		if t, err := dec.Token(); err != nil || t != json.Delim('{') {
-			return errors.New("not a tracker export")
+	version, ok := debianReleases[codename]
+	if !ok {
+		return fmt.Errorf("no advisory data for the Debian release %q", codename)
+	}
+	if retiredDebian[codename] {
+		return f.debianArchive(ctx, d, codename, version)
+	}
+	ecosystem := "Debian:" + version
+	d.URL = osvBucket + "Debian/all.zip"
+	d.Window = "Debian entries without a CVE are not included, and ones Debian has not yet determined read as open"
+	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasPrefix(name, "DEBIAN-CVE-") }, func(raw []byte) error {
+		var r osvRecord
+		if err := json.Unmarshal(raw, &r); err != nil {
+			return err
 		}
-		// One source package at a time: the export is far larger than what is kept.
-		for dec.More() {
-			t, err := dec.Token()
-			if err != nil {
-				return err
+		if r.Withdrawn != "" {
+			return nil
+		}
+		id := strings.TrimPrefix(r.ID, "DEBIAN-")
+		score, vector := r.cvss()
+		for _, a := range r.Affected {
+			if a.Package.Ecosystem != ecosystem {
+				continue
 			}
-			pkg, ok := t.(string)
-			if !ok {
-				return errors.New("unexpected structure")
-			}
-			var cves map[string]struct {
-				Releases map[string]struct {
-					Status  string `json:"status"`
-					Fixed   string `json:"fixed_version"`
-					Urgency string `json:"urgency"`
-					NoDSA   string `json:"nodsa"`
-				} `json:"releases"`
-			}
-			if err := dec.Decode(&cves); err != nil {
-				return err
-			}
-			for id, cve := range cves {
-				rel, ok := cve.Releases[codename]
-				if !ok {
-					continue
-				}
-				rec := Record{Package: pkg, ID: id, Note: rel.NoDSA}
-				switch rel.Status {
-				case "resolved":
-					// Version 0 is the tracker's "never affected".
-					if rel.Fixed == "0" || rel.Fixed == "" {
-						continue
+			rec := Record{Package: a.Package.Name, ID: id, Status: Open, CVSS: score, Vector: vector}
+			for _, rg := range a.Ranges {
+				for _, e := range rg.Events {
+					if e.Fixed != "" {
+						rec.Status, rec.Fixed = Fixed, e.Fixed
 					}
-					rec.Status, rec.Fixed = Fixed, rel.Fixed
-				case "open":
-					rec.Status = Open
-				default:
-					rec.Status = Unknown
 				}
-				switch rel.Urgency {
-				case "high", "medium", "low":
-					rec.Severity = rel.Urgency
-				case "unimportant":
-					rec.Severity = "negligible"
-					rec.Note = "Debian rates this unimportant: not a security issue in practice"
-				case "end-of-life":
-					rec.Note = "no longer supported by Debian security"
-				}
-				d.Records = append(d.Records, rec)
 			}
-		}
-		if len(d.Records) == 0 {
-			return errRetired
+			switch urgency := a.EcosystemSpecific.Urgency; urgency {
+			case "high", "medium", "low":
+				rec.Severity = urgency
+			case "unimportant":
+				rec.Severity = "negligible"
+				rec.Note = "Debian rates this unimportant: not a security issue in practice"
+			case "end-of-life":
+				rec.Note = "no longer supported by Debian security"
+			default:
+				if rec.Status == Open {
+					rec.Note = "Debian has not rated it, and the export does not separate entries still undetermined"
+				}
+			}
+			d.Records = append(d.Records, rec)
 		}
 		return nil
 	})
@@ -113,6 +104,7 @@ type osvRecord struct {
 		} `json:"ranges"`
 		EcosystemSpecific struct {
 			UbuntuPriority string `json:"ubuntu_priority"`
+			Urgency        string `json:"urgency"`
 		} `json:"ecosystem_specific"`
 		DatabaseSpecific struct {
 			Severity string `json:"severity"`
@@ -237,49 +229,12 @@ func (f *Fetcher) alpine(ctx context.Context, d *Dataset, branch string) error {
 	return nil
 }
 
-func (f *Fetcher) arch(ctx context.Context, d *Dataset) error {
-	d.URL = archURL
-	var groups []struct {
-		Name     string   `json:"name"`
-		Packages []string `json:"packages"`
-		Status   string   `json:"status"`
-		Severity string   `json:"severity"`
-		Fixed    *string  `json:"fixed"`
-		Issues   []string `json:"issues"`
-	}
-	if err := f.json(ctx, archURL, &groups); err != nil {
-		return err
-	}
-	for _, g := range groups {
-		if g.Status == "Not affected" {
-			continue
-		}
-		for _, pkg := range g.Packages {
-			for _, id := range g.Issues {
-				rec := Record{Package: pkg, ID: id, Aliases: []string{g.Name}, Severity: severityName(g.Severity), Status: Open}
-				switch {
-				case g.Fixed != nil && *g.Fixed != "":
-					rec.Status, rec.Fixed = Fixed, *g.Fixed
-				case g.Status == "Unknown":
-					rec.Status = Unknown
-				}
-				d.Records = append(d.Records, rec)
-			}
-		}
-	}
-	return nil
-}
-
 // rhelEcosystem reports whether an OSV ecosystem is a main stream of one Red Hat
 // Enterprise Linux major release. Extended update support streams are not.
 func rhelEcosystem(ecosystem, major string) bool {
 	rest, ok := strings.CutPrefix(ecosystem, "Red Hat:enterprise_linux:"+major)
 	return ok && (rest == "" || strings.HasPrefix(rest, "::") || strings.HasPrefix(rest, "."))
 }
-
-// retiredDebian maps the releases the security tracker no longer lists to the version
-// OSV names them by.
-var retiredDebian = map[string]string{"stretch": "9", "buster": "10", "bullseye": "11"}
 
 // debianArchive keeps the advisories Debian published for a release before its support
 // ended. Nothing newer and nothing unfixed is in it, which the dataset records as a gap.

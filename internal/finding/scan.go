@@ -60,6 +60,9 @@ type DataSource struct {
 	URL       string `json:"url"`
 	FetchedAt string `json:"fetchedAt"`
 	Coverage  string `json:"coverage,omitempty"`
+	// License and Attribution are what the publisher's terms ask to be kept with the data.
+	License     string `json:"license,omitempty"`
+	Attribution string `json:"attribution,omitempty"`
 }
 
 func (s Scan) describe() string {

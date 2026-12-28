@@ -74,6 +74,19 @@ func main() {
 type score struct {
 	tp, fp, tn, fn, unknown, total int
 	wrong                          []string
+	// held lists cases lafke no longer answers because it does not use their source.
+	// Their labels stand, and they count as unknown.
+	held []string
+}
+
+// heldCase reports a case whose records come from a source lafke does not use.
+func heldCase(c testCase) bool {
+	for id := range c.Data {
+		if advisory.Policy(id).Use == advisory.Held {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *score) add(name, want, got string) {
@@ -106,6 +119,9 @@ func (s score) print(w io.Writer) {
 	fmt.Fprintf(w, "total %d  TP %d  FP %d  TN %d  FN %d  unknown %d\n", s.total, s.tp, s.fp, s.tn, s.fn, s.unknown)
 	fmt.Fprintf(w, "precision %s  recall %s  F1 %s  unknown rate %s\n",
 		ratio(s.tp, s.tp+s.fp), ratio(s.tp, s.tp+s.fn), ratio(2*s.tp, 2*s.tp+s.fp+s.fn), ratio(s.unknown, s.total))
+	for _, line := range s.held {
+		fmt.Fprintln(w, "  not covered", line)
+	}
 	for _, line := range s.wrong {
 		fmt.Fprintln(w, "  mismatch", line)
 	}
@@ -179,7 +195,14 @@ func evaluate(w io.Writer, db string) error {
 				return advisory.Dataset{}, advisory.ErrMissing
 			}
 		}
-		result.add(c.Name, c.Want, verdict(c, load, now))
+		got := verdict(c, load, now)
+		if got == unknown && c.Want != unknown && heldCase(c) {
+			result.total++
+			result.unknown++
+			result.held = append(result.held, fmt.Sprintf("%s: labelled %s, its source is held", c.Name, c.Want))
+			continue
+		}
+		result.add(c.Name, c.Want, got)
 	}
 	result.print(w)
 	var mem runtime.MemStats

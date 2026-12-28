@@ -363,3 +363,19 @@ func TestLibraries(t *testing.T) {
 		t.Fatalf("%v", got)
 	}
 }
+
+// A copy of a held source that is still on disk is not read, and the scan does not pass.
+func TestHeldSourceIsNeitherReadNorSafe(t *testing.T) {
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "arch"}, Components: []inventory.Component{
+		{Kind: inventory.KindPackage, Ecosystem: "alpm", Name: "curl", Version: "8.0-1", Evidence: "pacman"},
+	}}
+	r := matcher.Match(inv, loader(nil, set("arch", advisory.Record{Package: "curl", ID: "CVE-1", Status: advisory.Open})), now)
+	if len(r.Findings) != 0 || len(r.Data) != 0 {
+		t.Fatalf("%+v %+v", r.Findings, r.Data)
+	}
+	if !slices.ContainsFunc(r.Checks, func(c inventory.Check) bool {
+		return c.Name == "data:arch" && c.Status == inventory.StatusFailed && strings.Contains(c.Detail, "no license")
+	}) {
+		t.Fatalf("%+v", r.Checks)
+	}
+}

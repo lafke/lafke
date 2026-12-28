@@ -181,11 +181,11 @@ depends on what you update.
 
 | System | Inventory | Advisories | Notes |
 |---|---|---|---|
-| Debian | dpkg | Debian security tracker | Releases the tracker still lists. For bullseye and older, only the fixes Debian published while it supported them (OSV); the report says so. |
+| Debian | dpkg | Debian CVEs in OSV | bookworm and later, including unfixed ones. For bullseye and older, only the fixes Debian published while it supported them; the report says so. sid is not covered. |
 | Ubuntu | dpkg | Ubuntu CVEs in OSV | Includes fixes published only for Ubuntu Pro. |
 | Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones. |
 | AlmaLinux, Rocky Linux | rpm | Their errata in OSV | Lists fixed vulnerabilities only. |
-| Arch Linux | pacman | Arch security tracker | |
+| Arch Linux | pacman | None | The tracker states no license for its data, so packages are reported as not checked. |
 | RHEL | rpm | Red Hat errata in OSV | Lists fixed vulnerabilities only. Extended update support streams are not used. |
 | openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV | Lists fixed vulnerabilities only. |
 | Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
@@ -242,27 +242,9 @@ lafke host db clear
 `db update` refuses to run in offline mode. A feed that fails keeps its previous copy.
 Lafke downloads each feed directly from its publisher and does not redistribute it.
 
-| Feed | Used for | Terms |
-|---|---|---|
-| [Debian security tracker](https://security-tracker.debian.org/tracker/) | Debian | No data license stated that we have confirmed. |
-| Ubuntu entries in [OSV](https://osv.dev) | Ubuntu | CC BY-SA 4.0 |
-| [Alpine secdb](https://secdb.alpinelinux.org/) | Alpine | CC BY-SA 4.0 |
-| AlmaLinux errata in OSV | AlmaLinux | MIT |
-| Rocky Linux errata in OSV | Rocky Linux | Not confirmed. |
-| [Arch security tracker](https://security.archlinux.org/) | Arch Linux | No data license stated that we have confirmed. |
-| Red Hat advisories in OSV | RHEL | Red Hat publishes its security data under CC BY 4.0. |
-| openSUSE advisories in OSV | openSUSE | Not confirmed. |
-| Debian DSA and DLA entries in OSV | Retired Debian releases | Not confirmed. |
-| [MSRC CVRF API](https://api.msrc.microsoft.com/) | Windows | Microsoft's terms; not reviewed. |
-| [CVE List V5](https://github.com/CVEProject/cvelistV5) | macOS; upstream Python, PHP, OpenSSL and git | CVE terms of use. |
-| [Node.js security-wg](https://github.com/nodejs/security-wg) | Node.js | MIT |
-| [Go vulnerability database](https://vuln.go.dev) | Go | CC BY 4.0 |
-| OSV queries for fixed tool names | npm, pnpm, Yarn, Bun, Deno | Per the original source of each record. |
-| [.NET release metadata](https://github.com/dotnet/core) | .NET | MIT |
-| [CISA KEV](https://www.cisa.gov/known-exploited-vulnerabilities-catalog) | Exploited vulnerabilities | CC0 |
-| [FIRST EPSS](https://www.first.org/epss/) | Exploitation probability | Free to use; attribution requested. |
-| [NVD](https://nvd.nist.gov/) | CVSS scores only | Notice below. |
-| [endoflife.date](https://endoflife.date/) | Support dates | MIT |
+[Vulnerability data sources](data-sources.md) lists each feed, its license and what
+may be done with it. A source without stated terms for its data is held: it is not
+fetched, and what it would cover is reported as not checked.
 
 This product uses data from the NVD but is not endorsed or certified by the NVD. EPSS
 scores are from [FIRST](https://www.first.org/epss/).
@@ -308,9 +290,9 @@ Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs:
 
 | Measurement | Result |
 |---|---|
-| Cases against their own records | 75 cases: TP 31, FP 0, TN 40, FN 0, unknown 4 |
-| Cases against downloaded data | 74 measured (1 skipped): TP 31, FP 0, TN 40, FN 0, unknown 3 |
-| Debian tracker comparison, kernel excluded | 14468 pairs: TP 896, FP 0, TN 13562, FN 0, unknown 10 |
+| Cases against their own records | 75 cases: TP 30, FP 0, TN 39, FN 0, unknown 6, of which 2 are Arch cases that are no longer covered |
+| Cases against downloaded data | 74 measured (1 skipped): TP 30, FP 0, TN 39, FN 0, unknown 5 |
+| Debian tracker comparison, kernel excluded | 14468 pairs: TP 828, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; all 10 false positives are entries the tracker marks undetermined. |
 | Vulnerability scan of the host, 599 components | 3.3 s wall time, 142 MiB peak |
 | Scan of a RHEL 9 file system (largest dataset) | 1.8 s wall time, 652 MiB peak |
 
