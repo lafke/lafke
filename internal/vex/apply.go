@@ -40,10 +40,6 @@ type Received struct {
 	Claims []Claim
 }
 
-var openVEXJustifications = []string{"component_not_present", "vulnerable_code_not_present",
-	"vulnerable_code_not_in_execute_path", "vulnerable_code_cannot_be_controlled_by_adversary",
-	"inline_mitigations_already_exist"}
-
 var cdxStates = map[string]string{
 	"not_affected": StatusNotAffected, "false_positive": StatusNotAffected,
 	"resolved": StatusFixed, "resolved_with_pedigree": StatusFixed,
@@ -245,7 +241,7 @@ func Apply(report finding.Report, packages func(finding.Finding) []string, docum
 						v.Note = "not applied: the author is not one of --vex-author"
 					case !slices.Contains([]string{StatusNotAffected, StatusAffected, StatusFixed, StatusUnderInvestigation}, c.Status):
 						v.Note = "not applied: unknown status"
-					case c.Status == StatusNotAffected && c.Detail == "" && !slices.Contains(openVEXJustifications, c.Justification) && c.Justification == "":
+					case c.Status == StatusNotAffected && c.Detail == "" && c.Justification == "":
 						v.Note = "not applied: not_affected without a justification"
 					}
 					trust := v.Note == ""
