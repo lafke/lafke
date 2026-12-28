@@ -71,6 +71,7 @@ func main() {
 	out := flag.String("collect", "", "write independent cases to this file, from the vendors' APIs and -tracker")
 	cases := flag.String("independent", "", "measure these independent cases against -db")
 	held := flag.String("collect-heldout", "", "write held-out cases to this file, from other publications")
+	unseen := flag.String("collect-fresh", "", "write cases the sets in scripts/hosteval do not hold to this file")
 	verbose := flag.Bool("v", false, "list every independent case that differs")
 	flag.Parse()
 	var err error
@@ -79,6 +80,8 @@ func main() {
 		err = collect(*out)
 	case *held != "":
 		err = collectHeldOut(*held)
+	case *unseen != "":
+		err = collectFresh(*unseen, "scripts/hosteval/independent.json", "scripts/hosteval/heldout.json")
 	case *cases != "":
 		err = independent(os.Stdout, *cases, *db, *tracker, *verbose)
 	case *report != "" || *tracker != "":

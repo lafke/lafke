@@ -38,6 +38,13 @@ var heldOutPackages = []string{"nginx", "postgresql", "samba", "libtiff", "freet
 
 const perHeldOut = 6
 
+// What a collection samples. collectFresh changes these to sample elsewhere.
+var (
+	heldOutSUSEYear   = "2025"
+	heldOutPublished  = "2025-01-01..2026-06-30"
+	heldOutUbuntuName = [2]string{"22.04", "jammy"}
+)
+
 var cveID = regexp.MustCompile(`^CVE-\d{4}-\d+$`)
 
 func linux(id, version, codename string) inventory.OS {
@@ -121,7 +128,8 @@ func heldOutRHEL(release, version string) ([]independentCase, error) {
 }
 
 func heldOutUbuntu() ([]independentCase, error) {
-	system := linux("ubuntu", "22.04", "jammy")
+	release, codename := heldOutUbuntuName[0], heldOutUbuntuName[1]
+	system := linux("ubuntu", release, codename)
 	var out []independentCase
 	for _, sample := range heldOutPackages {
 		pkg := cmp.Or(map[string]string{"postgresql": "postgresql-14", "libtiff": "tiff", "libpng": "libpng1.6"}[sample], sample)
@@ -154,7 +162,7 @@ func heldOutUbuntu() ([]independentCase, error) {
 		for _, cve := range doc.CVEs {
 			for _, p := range cve.Packages {
 				for _, s := range p.Statuses {
-					if p.Name != pkg || s.Release != "jammy" {
+					if p.Name != pkg || s.Release != codename {
 						continue
 					}
 					c := independentCase{OS: system, Ecosystem: "deb", Package: pkg, CVE: cve.ID,
@@ -165,7 +173,7 @@ func heldOutUbuntu() ([]independentCase, error) {
 							latest, newest = version, cve.ID
 						}
 						if picked[cve.ID] {
-							c.Area = "ubuntu22.04 fixed"
+							c.Area = "ubuntu" + release + " fixed"
 							out = append(out, fixedAt(c, version, version+"~")...)
 						}
 						continue
@@ -181,7 +189,7 @@ func heldOutUbuntu() ([]independentCase, error) {
 						continue
 					}
 					if picked[cve.ID] {
-						c.Area = "ubuntu22.04 unfixed"
+						c.Area = "ubuntu" + release + " unfixed"
 						open = append(open, c)
 					}
 				}
@@ -211,7 +219,7 @@ func heldOutAlmaLinux() ([]independentCase, error) {
 	}
 	var out []independentCase
 	for _, pkg := range heldOutPackages {
-		versions := map[string]string{}
+		versions, disputed := map[string]string{}, map[string]bool{}
 		for _, e := range errata {
 			for _, p := range e.Pkglist.Packages {
 				if p.Name != pkg || strings.Contains(p.Release, ".module") {
@@ -223,11 +231,13 @@ func heldOutAlmaLinux() ([]independentCase, error) {
 						if p.Epoch != "0" && p.Epoch != "" {
 							evr = p.Epoch + ":" + evr
 						}
+						disputed[r.ID] = disputed[r.ID] || versions[r.ID] != "" && versions[r.ID] != evr
 						versions[r.ID] = evr
 					}
 				}
 			}
 		}
+		maps.DeleteFunc(versions, func(id, _ string) bool { return disputed[id] })
 		for _, id := range spread(slices.Collect(maps.Keys(versions)), perHeldOut) {
 			evr := versions[id]
 			v, _, _ := strings.Cut(evr, "-")
@@ -256,7 +266,7 @@ func heldOutRocky() ([]independentCase, error) {
 			return nil, err
 		}
 		nvra := regexp.MustCompile(`^` + regexp.QuoteMeta(pkg) + `-(\d+:)?([^-]+)-([^-]+)\.(x86_64|noarch)\.rpm$`)
-		versions := map[string]string{}
+		versions, disputed := map[string]string{}, map[string]bool{}
 		for _, a := range doc.Advisories {
 			for _, name := range a.RPMs["Rocky Linux 9"].NVRAs {
 				m := nvra.FindStringSubmatch(name)
@@ -265,10 +275,12 @@ func heldOutRocky() ([]independentCase, error) {
 				}
 				evr := strings.TrimPrefix(m[1], "0:") + m[2] + "-" + m[3]
 				for _, c := range a.CVEs {
+					disputed[c.Name] = disputed[c.Name] || versions[c.Name] != "" && versions[c.Name] != evr
 					versions[c.Name] = evr
 				}
 			}
 		}
+		maps.DeleteFunc(versions, func(id, _ string) bool { return disputed[id] })
 		for _, id := range spread(slices.Collect(maps.Keys(versions)), perHeldOut) {
 			evr := versions[id]
 			v, _, _ := strings.Cut(evr, "-")
@@ -283,7 +295,7 @@ func heldOutRocky() ([]independentCase, error) {
 // heldOutSUSE takes every CVE SUSE's VEX documents of 2025 name for the sample, in
 // steps through the directory listing, until each status has enough cases.
 func heldOutSUSE() ([]independentCase, error) {
-	const dir = "https://ftp.suse.com/pub/projects/security/csaf-vex/2025/"
+	dir := "https://ftp.suse.com/pub/projects/security/csaf-vex/" + heldOutSUSEYear + "/"
 	res, err := (&http.Client{Timeout: 5 * time.Minute}).Get(dir)
 	if err != nil {
 		return nil, err
@@ -294,7 +306,7 @@ func heldOutSUSE() ([]independentCase, error) {
 		return nil, err
 	}
 	var files []string
-	for _, m := range regexp.MustCompile(`href="(cve-2025-\d+\.json)"`).FindAllStringSubmatch(string(listing), -1) {
+	for _, m := range regexp.MustCompile(`href="(cve-`+heldOutSUSEYear+`-\d+\.json)"`).FindAllStringSubmatch(string(listing), -1) {
 		files = append(files, m[1])
 	}
 	var out []independentCase
@@ -318,6 +330,11 @@ func heldOutSUSE() ([]independentCase, error) {
 					}
 					c := independentCase{OS: linux("opensuse-leap", "16.0", ""), Ecosystem: "rpm", CVE: v.CVE, Source: dir + file}
 					parts := strings.Split(name, "-")
+					if status == "known_affected" && slices.ContainsFunc(v.Status["recommended"], func(p string) bool {
+						return strings.HasPrefix(p, "openSUSE Leap 16.0:")
+					}) {
+						continue
+					}
 					if status == "known_affected" {
 						c.Area, c.Package, c.Version, c.Want = "opensuse16 unfixed", name, "999-1.1", vulnerable
 						c.Basis = "known_affected " + product
@@ -339,7 +356,7 @@ func heldOutSUSE() ([]independentCase, error) {
 						out = append(out, c)
 					} else {
 						version, release := parts[len(parts)-2], parts[len(parts)-1]
-						out = append(out, fixedAt(c, version+"-"+release, version+"-0.1")...)
+						out = append(out, fixedAt(c, version+"-"+release, "0.0.1-1")...)
 					}
 				}
 			}
@@ -369,7 +386,7 @@ func heldOutAlpine() ([]independentCase, error) {
 		if res == nil {
 			continue
 		}
-		versions := map[string]string{}
+		versions, disputed := map[string]string{}, map[string]bool{}
 		lines, in, version := bufio.NewScanner(io.LimitReader(res.Body, 1<<20)), false, ""
 		for lines.Scan() {
 			line := lines.Text()
@@ -385,12 +402,14 @@ func heldOutAlpine() ([]independentCase, error) {
 					version = v
 				} else if id, ok := strings.CutPrefix(text, "- "); ok {
 					if id, _, _ = strings.Cut(id, " "); cveID.MatchString(id) && version != "0" {
+						disputed[id] = disputed[id] || versions[id] != "" && versions[id] != version
 						versions[id] = version
 					}
 				}
 			}
 		}
 		res.Body.Close()
+		maps.DeleteFunc(versions, func(id, _ string) bool { return disputed[id] })
 		for _, id := range spread(slices.Collect(maps.Keys(versions)), perHeldOut) {
 			v := versions[id]
 			upstream, _, _ := strings.Cut(v, "-r")
@@ -419,7 +438,7 @@ func heldOutLibraries() ([]independentCase, error) {
 				Patched string                           `json:"first_patched_version"`
 			} `json:"vulnerabilities"`
 		}
-		if err := get("https://api.github.com/advisories?type=reviewed&per_page=100&sort=published&published=2025-01-01..2026-06-30&ecosystem="+name, &list); err != nil {
+		if err := get("https://api.github.com/advisories?type=reviewed&per_page=100&sort=published&published="+heldOutPublished+"&ecosystem="+name, &list); err != nil {
 			return nil, err
 		}
 		taken := 0
@@ -441,6 +460,8 @@ func heldOutLibraries() ([]independentCase, error) {
 				older := "0.0.1"
 				if from, ok := strings.CutPrefix(v.Range, ">= "); ok {
 					older, _, _ = strings.Cut(from, ",")
+				} else if exact, ok := strings.CutPrefix(v.Range, "= "); ok {
+					older = exact
 				}
 				c := independentCase{Area: "lib " + ecosystems[name], OS: linux("debian", "13", "trixie"), Ecosystem: ecosystems[name],
 					Package: v.Package.Name, CVE: a.CVE, Basis: "range " + v.Range + ", patched " + v.Patched, Source: a.URL}
@@ -455,6 +476,14 @@ func heldOutLibraries() ([]independentCase, error) {
 
 // collectHeldOut writes the held-out cases.
 func collectHeldOut(path string) error {
+	all, err := heldOutSources()
+	if err != nil {
+		return err
+	}
+	return writeCases(path, all)
+}
+
+func heldOutSources() ([]independentCase, error) {
 	var all []independentCase
 	for _, source := range []struct {
 		name    string
@@ -471,12 +500,12 @@ func collectHeldOut(path string) error {
 	} {
 		cases, err := source.collect()
 		if err != nil {
-			return fmt.Errorf("%s: %w", source.name, err)
+			return nil, fmt.Errorf("%s: %w", source.name, err)
 		}
 		fmt.Printf("%s: %d cases\n", source.name, len(cases))
 		all = append(all, cases...)
 	}
-	return writeCases(path, all)
+	return all, nil
 }
 
 func writeCases(path string, all []independentCase) error {
