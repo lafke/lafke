@@ -379,3 +379,45 @@ func TestHeldSourceIsNeitherReadNorSafe(t *testing.T) {
 		t.Fatalf("%+v", r.Checks)
 	}
 }
+
+func rpm(name, version, source string) inventory.Component {
+	return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: version,
+		Source: name, SourceVersion: version, BuildSource: source, Evidence: "rpm database"}
+}
+
+func TestRPMUnfixedStates(t *testing.T) {
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "rocky", Version: "9.5"}, Components: []inventory.Component{
+		rpm("openssl", "1:3.2.2-6.el9", "openssl"),
+		rpm("openssl-libs", "1:3.2.2-6.el9", "openssl"),
+		rpm("kernel-headers", "5.14.0-503.el9", "kernel"),
+		rpm("kernel-core", "5.14.0-503.el9", "kernel"),
+		rpm("nodejs", "1:20.1.0-1.module+el9", "nodejs"),
+	}}
+	source := advisory.SourceKey("openssl")
+	r := matcher.Match(inv, loader(nil, set("rocky:9",
+		// Listed as unfixed, and the installed build has the fix.
+		advisory.Record{Package: "openssl", ID: "CVE-1", Status: advisory.Fixed, Fixed: "1:3.0-1.el9"},
+		advisory.Record{Package: "openssl", ID: "CVE-1", Status: advisory.Open},
+		advisory.Record{Package: source, ID: "CVE-1", Status: advisory.Investigating},
+		advisory.Record{Package: source, ID: "CVE-2", Status: advisory.Investigating, Severity: "critical"},
+		advisory.Record{Package: "openssl-libs", ID: "CVE-3", Status: advisory.Potential, Severity: "critical"},
+		advisory.Record{Package: advisory.SourceKey("kernel"), ID: "CVE-4", Status: advisory.Investigating},
+		advisory.Record{Package: "kernel-core", ID: "CVE-5", Status: advisory.Open},
+		advisory.Record{Package: advisory.ModuleKey("nodejs", "20"), ID: "CVE-6", Status: advisory.Open},
+		advisory.Record{Package: advisory.ModuleKey("nodejs", "18"), ID: "CVE-7", Status: advisory.Open},
+	)), now)
+	got := keys(r)
+	slices.Sort(got)
+	want := []string{"host:potential:CVE-3", "host:under-investigation:CVE-2", "known-vulnerability:CVE-6"}
+	var ids []string
+	for _, f := range r.Findings {
+		ids = append(ids, f.ID)
+		if f.Advisory.Status != advisory.Open && f.Severity != finding.SeverityInfo {
+			t.Errorf("%s: unconfirmed must not be rated: %v", f.ID, f.Severity)
+		}
+	}
+	slices.Sort(ids)
+	if !slices.Equal(ids, want) {
+		t.Fatalf("%v (%v)", ids, got)
+	}
+}

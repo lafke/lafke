@@ -147,6 +147,10 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	if d.Len() == 0 {
 		return Dataset{}, fmt.Errorf("%s: the source returned no usable data; its format may have changed", id)
 	}
+	// Errata must be present first: an unfixed list alone would read every fix as absent.
+	if kind == "rocky" || kind == "rhel" || kind == "almalinux" {
+		f.unfixedRPM(ctx, &d, kind, arg)
+	}
 	slices.SortFunc(d.Records, compareRecords)
 	return d, nil
 }

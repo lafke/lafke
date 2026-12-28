@@ -16,6 +16,10 @@ const (
 	Open = "open"
 	// Unknown: the vendor has not determined whether the package is affected.
 	Unknown = "unknown"
+	// Investigating: the vendor has said it is still determining it.
+	Investigating = "under_investigation"
+	// Potential: another vendor's data suggests it, and this one has not said.
+	Potential = "potential"
 )
 
 // Record says that versions of one package are affected by one vulnerability.

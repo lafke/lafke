@@ -332,22 +332,39 @@ func vendorOf(distro, vendor string) bool {
 
 // rpm databases are binary, so rpm itself reads them.
 func readRPM(ctx context.Context, env system.Env, inv *inventory.Inventory) error {
-	out, err := env.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}\t%{EPOCH}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{VENDOR}\n`)
+	out, err := env.Run(ctx, "rpm", "-qa", "--qf", `%{NAME}\t%{EPOCH}\t%{VERSION}-%{RELEASE}\t%{ARCH}\t%{VENDOR}\t%{SOURCERPM}\n`)
 	if err != nil {
 		return err
 	}
 	for line := range strings.Lines(string(out)) {
 		f := strings.Split(strings.TrimRight(line, "\n"), "\t")
-		if len(f) != 5 || f[0] == "gpg-pubkey" {
+		if len(f) != 6 || f[0] == "gpg-pubkey" {
 			continue
 		}
 		epoch, _ := strconv.Atoi(f[1])
-		rpmComponent(inv, f[0], epoch, f[2], f[3], f[4])
+		rpmComponent(inv, f[0], epoch, f[2], f[3], f[4], f[5])
 	}
 	return nil
 }
 
-func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arch, vendor string) {
+// sourceName is the package name in a source rpm's name-version-release.src.rpm.
+func sourceName(file string) string {
+	base, ok := strings.CutSuffix(file, ".src.rpm")
+	if !ok {
+		base, ok = strings.CutSuffix(file, ".nosrc.rpm")
+	}
+	for range 2 {
+		i := strings.LastIndexByte(base, '-')
+		if !ok || i < 1 {
+			return ""
+		}
+		base = base[:i]
+	}
+	return base
+}
+
+func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arch, vendor, sourceRPM string) {
+	running := (name == "kernel-core" || name == "kernel") && inv.OS.Kernel == version+"."+arch
 	if epoch != 0 {
 		version = strconv.Itoa(epoch) + ":" + version
 	}
@@ -355,6 +372,7 @@ func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arc
 	inv.Components = append(inv.Components, inventory.Component{
 		Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: version, Arch: arch,
 		Source: name, SourceVersion: version, Origin: "distribution", Evidence: "rpm database",
+		BuildSource: sourceName(sourceRPM), Running: running,
 		Foreign: !vendorOf(inv.OS.ID, vendor),
 	})
 }

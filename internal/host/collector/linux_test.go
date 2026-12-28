@@ -136,10 +136,10 @@ func TestApkPacmanAndRPM(t *testing.T) {
 	}
 	env := rootfs(t, "linux", map[string]string{"etc/os-release": "ID=almalinux\nVERSION_ID=9.5\n", "var/lib/rpm/rpmdb.sqlite": ""})
 	env.Exec = func(context.Context, string, ...string) ([]byte, error) {
-		return []byte("openssl\t1\t3.2.2-6.el9\tx86_64\tAlmaLinux\ngpg-pubkey\t(none)\t1-1\t(none)\t(none)\nfoo\t(none)\t1.0-1\tx86_64\tAcme\n"), nil
+		return []byte("openssl-libs\t1\t3.2.2-6.el9\tx86_64\tAlmaLinux\topenssl-3.2.2-6.el9.src.rpm\ngpg-pubkey\t(none)\t1-1\t(none)\t(none)\t(none)\nfoo\t(none)\t1.0-1\tx86_64\tAcme\t(none)\n"), nil
 	}
 	alma := collector.Collect(context.Background(), env)
-	if c, ok := find(alma, "openssl", "1:3.2.2-6.el9"); !ok || c.Foreign {
+	if c, ok := find(alma, "openssl-libs", "1:3.2.2-6.el9"); !ok || c.Foreign || c.BuildSource != "openssl" {
 		t.Fatalf("rpm: %+v", alma.Components)
 	}
 	if c, _ := find(alma, "foo", ""); !c.Foreign {

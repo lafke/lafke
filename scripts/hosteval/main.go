@@ -131,8 +131,15 @@ func (s score) print(w io.Writer) {
 func verdict(c testCase, load matcher.Loader, now time.Time) string {
 	r := matcher.Match(inventory.Inventory{OS: c.OS, Components: c.Components}, load, now)
 	for _, f := range r.Findings {
-		if f.ID == "known-vulnerability:"+c.CVE || f.Advisory != nil && slices.Contains(f.Advisory.IDs, c.CVE) {
+		// Only a finding that states the component is affected counts as vulnerable.
+		if f.ID == "known-vulnerability:"+c.CVE {
 			return vulnerable
+		}
+		if f.Advisory != nil && slices.Contains(f.Advisory.IDs, c.CVE) {
+			if f.Advisory.Status == advisory.Fixed || f.Advisory.Status == advisory.Open {
+				return vulnerable
+			}
+			return unknown
 		}
 		if f.ID == "host:undetermined:"+c.CVE {
 			return unknown

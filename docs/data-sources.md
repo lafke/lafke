@@ -28,6 +28,8 @@ its data.
 | Alpine secdb | Alpine Linux | Allowed | CC BY-SA 4.0 | [license.txt](https://secdb.alpinelinux.org/license.txt) |
 | AlmaLinux errata, from OSV | AlmaLinux OS Foundation | Allowed | MIT | [OSV data sources](https://google.github.io/osv.dev/data/) |
 | Rocky Linux errata, from OSV | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/); OSV lists it as BSD |
+| Rocky Linux CVE Tracker API | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/). About 100 requests a minute; read 100 rows at a time |
+| Red Hat OVAL, including unpatched | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Red Hat advisories, from OSV | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | openSUSE advisories, from OSV | SUSE | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
 | Arch security tracker | Arch Linux | **Held** | None stated | [security.archlinux.org](https://security.archlinux.org/), [terms](https://terms.archlinux.org/) |
@@ -62,6 +64,15 @@ Open questions:
   name the CVRF API. Lafke treats them as applying and keeps the data local.
 - The Debian security tracker states no license. Lafke does not fetch it; it reads the
   OSV conversion, whose publisher states CC BY 4.0.
+
+## Unfixed vulnerabilities not covered
+
+| System | What is missing | Why |
+|---|---|---|
+| Alpine | Everything without a fix | The [Alpine Security Tracker](https://security.alpinelinux.org/) serves JSON-LD that would support matching by CPE, and states no license for its data. It is held. |
+| RHEL and AlmaLinux 10 and later | Everything without a fix | Red Hat publishes no OVAL for release 10. Its CSAF VEX archive is zstd compressed, which the Go standard library cannot read. |
+| Rocky Linux | Confirmed unfixed | The tracker lists under investigation and not shipped. Not shipped is not read: it does not mean unaffected. |
+| openSUSE | Everything without a fix | The source used lists fixes only. |
 
 ## What the choice of source costs
 

@@ -3,6 +3,7 @@ package advisory
 import (
 	"archive/zip"
 	"bytes"
+	"compress/bzip2"
 	"compress/gzip"
 	"context"
 	"encoding/json"
@@ -19,6 +20,7 @@ import (
 const (
 	maxDownload = 1 << 30
 	maxEntry    = 64 << 20
+	maxExpanded = 4 << 30
 	attempts    = 3
 )
 
@@ -130,6 +132,9 @@ func (f *Fetcher) reading(ctx context.Context, url string, read func(io.Reader) 
 	}
 	defer discard(file)
 	var r io.Reader = file
+	if strings.HasSuffix(url, ".bz2") {
+		r = io.LimitReader(bzip2.NewReader(file), maxExpanded)
+	}
 	if strings.HasSuffix(url, ".gz") {
 		zr, err := gzip.NewReader(file)
 		if err != nil {

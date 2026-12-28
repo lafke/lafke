@@ -184,9 +184,10 @@ depends on what you update.
 | Debian | dpkg | Debian CVEs in OSV | bookworm and later, including unfixed ones. For bullseye and older, only the fixes Debian published while it supported them; the report says so. sid is not covered. |
 | Ubuntu | dpkg | Ubuntu CVEs in OSV | Includes fixes published only for Ubuntu Pro. |
 | Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones. |
-| AlmaLinux, Rocky Linux | rpm | Their errata in OSV | Lists fixed vulnerabilities only. |
+| Rocky Linux | rpm | Errata in OSV, and the CVE Tracker | The tracker adds CVEs under investigation. Rocky Linux publishes no list of confirmed unfixed vulnerabilities. |
+| AlmaLinux | rpm | Errata in OSV, and Red Hat's unfixed list | What Red Hat lists for its own build is reported as potentially affected, never as confirmed. Releases 8 and 9 only. |
 | Arch Linux | pacman | None | The tracker states no license for its data, so packages are reported as not checked. |
-| RHEL | rpm | Red Hat errata in OSV | Lists fixed vulnerabilities only. Extended update support streams are not used. |
+| RHEL | rpm | Errata in OSV, and Red Hat's OVAL with unpatched vulnerabilities | Releases 8 and 9 include unfixed and under investigation; 10 and later list fixes only, which the report says. Extended update support streams are not used. |
 | openSUSE Leap, Tumbleweed | rpm | openSUSE advisories in OSV | Lists fixed vulnerabilities only. |
 | Fedora, SUSE Linux Enterprise, others | rpm or none | None | Packages are listed and reported as not checked. |
 | Windows | Installed updates and software | Microsoft Security Response Center | Operating system only, from the build and update revision. Updates of the last 36 months, or all with `--source msrc:all`. |
@@ -197,6 +198,23 @@ depends on what you update.
 - Packages from third-party repositories are not matched against distribution
   advisories. Without apt indexes (`/var/lib/apt/lists`), which many container images
   remove, they cannot be told apart and the report says so.
+
+### What a finding claims
+
+| `advisory.status` | ID prefix | Meaning | Severity |
+|---|---|---|---|
+| `fixed` | `known-vulnerability:` | Affected; a fixed version exists. | As rated |
+| `open` | `known-vulnerability:` | Affected; the vendor lists no fix. The detail says when it is deferred or will not be fixed. | As rated |
+| `under_investigation` | `host:under-investigation:` | The vendor has not decided. | `info` |
+| `potential` | `host:potential:` | Another vendor's data suggests it. | `info` |
+| `unknown` | `host:undetermined:` | The records do not settle it. | `info` |
+
+Only `fixed` and `open` state that the system is affected, and only those reach a
+`--fail-on` threshold above `info`. No finding for a CVE does not mean the system is
+unaffected: read `scan.checks` and each dataset's `coverage`.
+
+For rpm systems, unfixed lists name other packages than errata do. An erratum whose fix is
+installed settles its CVE. Kernel entries apply to the running kernel only.
 
 ### Developer tools and runtimes
 

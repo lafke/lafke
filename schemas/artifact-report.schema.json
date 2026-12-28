@@ -180,6 +180,8 @@
         "status": {
           "enum": [
             "fixed",
+            "under_investigation",
+            "potential",
             "open",
             "unknown"
           ]

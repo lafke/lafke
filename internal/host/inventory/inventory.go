@@ -64,7 +64,10 @@ type Component struct {
 	// advisories under. They default to Name and Version.
 	Source        string
 	SourceVersion string
-	Arch          string
+	// BuildSource is the source package an rpm was built from. It is kept apart from
+	// Source because AlmaLinux and Rocky errata name binary packages.
+	BuildSource string
+	Arch        string
 	// Origin says who installed it: a distribution package, a version manager, or a
 	// manual install. It decides whose advisories are authoritative.
 	Origin string

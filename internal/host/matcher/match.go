@@ -37,12 +37,13 @@ type matcher struct {
 	indexes  map[string]map[string][]advisory.Record
 	out      Result
 	unmapped map[string][]string // reason to component names
+	rated    map[string]bool     // findings whose severity is the vendor's
 }
 
 // Match evaluates the operating system and every component.
 func Match(inv inventory.Inventory, load Loader, now time.Time) Result {
 	m := &matcher{inv: inv, load: load, now: now, loaded: map[string]*advisory.Dataset{},
-		indexes: map[string]map[string][]advisory.Record{}, unmapped: map[string][]string{}}
+		indexes: map[string]map[string][]advisory.Record{}, unmapped: map[string][]string{}, rated: map[string]bool{}}
 	m.packages()
 	m.tools()
 	m.libraries()
@@ -197,7 +198,21 @@ func (m *matcher) evaluate(t target, records []advisory.Record) {
 	var vulns []*vuln
 	byID := map[string]*vuln{}
 	unreadable := 0
+	// An rpm that has the fix an advisory names is not also open for that CVE.
+	repaired := map[string]bool{}
+	if t.ecosystem == "rpm" {
+		for _, r := range records {
+			if r.Fixed != "" && !otherStream(t, r) {
+				if affected, ok := applies(t, r); ok && !affected {
+					repaired[r.ID] = true
+				}
+			}
+		}
+	}
 	for _, r := range records {
+		if r.Fixed == "" && repaired[r.ID] {
+			continue
+		}
 		affected, ok := applies(t, r)
 		if !ok {
 			unreadable++
@@ -248,6 +263,8 @@ func idRank(id string) int {
 
 var severityRank = map[string]int{"negligible": 1, "low": 2, "medium": 3, "high": 4, "critical": 5}
 
+var statusRank = map[string]int{advisory.Potential: 1, advisory.Unknown: 2, advisory.Investigating: 3, advisory.Open: 4}
+
 func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 	best := records[0]
 	adv := &finding.Advisory{
@@ -272,6 +289,12 @@ func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 		note = cmp.Or(note, r.Note)
 	}
 	adv.Status = best.Status
+	// Among records with no fix, the most certain one decides.
+	for _, r := range records {
+		if statusRank[r.Status] > statusRank[adv.Status] {
+			adv.Status, note = r.Status, cmp.Or(r.Note, note)
+		}
+	}
 	if adv.Fixed != "" {
 		adv.Status = advisory.Fixed
 	}
@@ -309,6 +332,12 @@ func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 	case advisory.Unknown:
 		f.ID, f.Title, f.Severity = "host:undetermined:"+ids[0], "Vulnerability applicability is undetermined", finding.SeverityInfo
 		f.Detail = fmt.Sprintf("the vendor has not determined whether %s affects %s %s", ids[0], t.name, t.version)
+	case advisory.Investigating:
+		f.ID, f.Title, f.Severity = "host:under-investigation:"+ids[0], "Vulnerability is under investigation", finding.SeverityInfo
+		f.Detail = fmt.Sprintf("the vendor is still investigating whether %s affects %s %s", ids[0], t.name, t.version)
+	case advisory.Potential:
+		f.ID, f.Title, f.Severity = "host:potential:"+ids[0], "Possibly affected, not confirmed", finding.SeverityInfo
+		f.Detail = fmt.Sprintf("%s may affect %s %s", ids[0], t.name, t.version)
 	default:
 		f.Detail = fmt.Sprintf("%s affects %s %s; the vendor has released no fix", ids[0], t.name, t.version)
 		f.Remediation = "No fixed version is available. Remove the software or limit its exposure if the risk matters."
@@ -316,6 +345,7 @@ func (m *matcher) report(t target, ids []string, records []advisory.Record) {
 	if note != "" {
 		f.Detail += " (" + note + ")"
 	}
+	m.rated[f.ID+"\x00"+f.Subject] = best.Severity != ""
 	m.out.Findings = append(m.out.Findings, f)
 }
 
@@ -397,7 +427,81 @@ func (m *matcher) packages() {
 			}
 			return fmt.Sprintf("Update %s to %s or later with the system package manager.", c.SourceName(), fixed)
 		}
-		m.evaluate(t, m.records(id, c.SourceName()))
+		records := m.records(id, c.SourceName())
+		if c.Ecosystem == "rpm" {
+			if strings.Contains(c.Upstream(), ".module") {
+				records = slices.Concat(records, m.records(id, advisory.ModuleKey(c.Name, moduleStream(c.Upstream()))))
+			}
+			// An older kernel that is installed and not running has nothing open.
+			if (c.Name == "kernel-core" || c.Name == "kernel-rt-core") && !c.Running {
+				records = slices.DeleteFunc(slices.Clone(records), func(r advisory.Record) bool { return r.Fixed == "" })
+			}
+		}
+		m.evaluate(t, records)
+	}
+	m.buildSources(id, packages)
+}
+
+// moduleStream is the stream an rpm module build belongs to: the major version.
+func moduleStream(version string) string {
+	if _, rest, found := strings.Cut(version, ":"); found {
+		version = rest
+	}
+	stream, _, _ := strings.Cut(version, ".")
+	return stream
+}
+
+// buildSources evaluates what a publisher lists under an rpm's source package, which
+// is where unfixed vulnerabilities are. An advisory for a fix settles the question for
+// its CVE: either the binary is older and already reported, or it has the fix.
+func (m *matcher) buildSources(id string, packages []inventory.Component) {
+	type group struct {
+		c        inventory.Component
+		binaries []string
+		running  bool
+	}
+	var order []string
+	groups := map[string]*group{}
+	for _, c := range packages {
+		if c.Ecosystem != "rpm" || c.BuildSource == "" || c.Foreign {
+			continue
+		}
+		key := c.BuildSource + "@" + c.Upstream()
+		if groups[key] == nil {
+			groups[key] = &group{c: c}
+			order = append(order, key)
+		}
+		groups[key].binaries = append(groups[key].binaries, c.Name)
+		groups[key].running = groups[key].running || c.Running
+	}
+	for _, key := range order {
+		g := groups[key]
+		source, version := g.c.BuildSource, g.c.Upstream()
+		// Only a running kernel is evaluated; its headers share the source name.
+		if (source == "kernel" || source == "kernel-rt") && !g.running {
+			continue
+		}
+		records := m.records(id, advisory.SourceKey(source))
+		if len(records) == 0 {
+			continue
+		}
+		settled := map[string]bool{}
+		for _, binary := range g.binaries {
+			for _, r := range m.records(id, binary) {
+				if r.Fixed != "" {
+					settled[r.ID] = true
+				}
+			}
+		}
+		records = slices.DeleteFunc(slices.Clone(records), func(r advisory.Record) bool { return settled[r.ID] })
+		m.evaluate(target{
+			dataset: id, pkg: source, ecosystem: "rpm", version: version, name: source, arch: g.c.Arch,
+			subject: "host:rpm:" + source + "@" + version, platform: platformName(m.inv.OS),
+			evidence: fmt.Sprintf("%s: %s", g.c.Evidence, strings.Join(g.binaries, ", ")),
+			remedy: func(fixed string) string {
+				return fmt.Sprintf("Update %s to %s or later with the system package manager.", source, fixed)
+			},
+		}, records)
 	}
 }
 
@@ -529,7 +633,7 @@ func (m *matcher) enrich() {
 				if s, ok := nvd.Scores[id]; ok {
 					a.CVSS, a.Vector = s.CVSS, s.Vector
 					// Only an unrated finding takes its severity from NVD.
-					if !m.vendorRated(*f) {
+					if !m.rated[f.ID+"\x00"+f.Subject] {
 						if sev, err := finding.ParseSeverity(osv.SeverityForScore(s.CVSS)); err == nil {
 							f.Severity = sev
 						}
@@ -541,18 +645,6 @@ func (m *matcher) enrich() {
 			f.Detail += "; listed by CISA as exploited in the wild"
 		}
 	}
-}
-
-func (m *matcher) vendorRated(f finding.Finding) bool {
-	if a := f.Advisory; a != nil && f.Severity == finding.SeverityMedium {
-		for _, d := range m.loaded {
-			if d == nil || d.URL != a.Source {
-				continue
-			}
-			return slices.ContainsFunc(d.Records, func(r advisory.Record) bool { return r.Severity != "" && r.ID == a.IDs[0] })
-		}
-	}
-	return f.Severity != finding.SeverityMedium
 }
 
 func (m *matcher) summarize() {

@@ -20,7 +20,9 @@ type Package struct {
 	Release string
 	Arch    string
 	Vendor  string
-	Files   []string
+	// SourceRPM is the file name of the source package.
+	SourceRPM string
+	Files     []string
 }
 
 var errFormat = errors.New("not a readable rpm database")
@@ -271,6 +273,7 @@ const (
 	tagRelease    = 1002
 	tagEpoch      = 1003
 	tagVendor     = 1011
+	tagSourceRPM  = 1044
 	tagArch       = 1022
 	tagDirIndexes = 1116
 	tagBaseNames  = 1117
@@ -344,6 +347,8 @@ func header(b []byte) (Package, error) {
 			p.Release = one()
 		case tagVendor:
 			p.Vendor = one()
+		case tagSourceRPM:
+			p.SourceRPM = one()
 		case tagArch:
 			p.Arch = one()
 		case tagEpoch:

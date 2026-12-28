@@ -48,7 +48,7 @@ var sources = map[string]Source{
 		Terms: "https://github.com/google/osv.dev/blob/master/vulnfeeds/DATA_LICENSE.md"},
 	"ubuntu":    {Use: Allowed, License: "CC-BY-SA-4.0", Terms: osvLicenses, Attribution: "Canonical, Ubuntu security data."},
 	"alpine":    {Use: Allowed, License: "CC-BY-SA-4.0", Terms: "https://secdb.alpinelinux.org/license.txt", Attribution: "Alpine Linux secdb."},
-	"almalinux": {Use: Allowed, License: "MIT", Terms: osvLicenses, Attribution: "AlmaLinux OS Foundation errata."},
+	"almalinux": {Use: Allowed, License: "MIT, CC-BY-4.0", Terms: osvLicenses, Attribution: "AlmaLinux OS Foundation errata; Red Hat security data."},
 	"rocky":     {Use: Allowed, License: "CC-BY-4.0", Terms: "https://errata.rockylinux.org/", Attribution: "Rocky Enterprise Software Foundation errata."},
 	"rhel":      {Use: Allowed, License: "CC-BY-4.0", Terms: "https://access.redhat.com/security/data", Attribution: "Red Hat security data."},
 	"opensuse":  {Use: Allowed, License: "CC-BY-4.0", Terms: osvLicenses, Attribution: "SUSE security data."},

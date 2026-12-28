@@ -56,7 +56,7 @@ func readImageRPM(env system.Env, dir string, inv *inventory.Inventory) error {
 		if p.Name == "gpg-pubkey" {
 			continue
 		}
-		rpmComponent(inv, p.Name, p.Epoch, p.Version+"-"+p.Release, p.Arch, p.Vendor)
+		rpmComponent(inv, p.Name, p.Epoch, p.Version+"-"+p.Release, p.Arch, p.Vendor, p.SourceRPM)
 	}
 	return err
 }
