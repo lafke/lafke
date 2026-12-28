@@ -90,9 +90,13 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	if p := Policy(id); p.Use == Held {
 		return Dataset{}, fmt.Errorf("%s: %w: %s", id, ErrHeld, p.Reason)
 	}
-	d := Dataset{Schema: Schema, ID: id, FetchedAt: f.Now().UTC()}
+	d := Dataset{Schema: Schema, ID: id, FetchedAt: f.Now().UTC(), out: f.sink}
+	// A module of Microsoft's data is taken from the stored copy by position.
+	if kind == "msrc" {
+		d.out = nil
+	}
 	var err error
-	f.stale = nil
+	f.stale, f.inputs = nil, nil
 	switch kind {
 	case "debian":
 		err = f.debian(ctx, &d, arg)
@@ -154,6 +158,9 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 	}
 	d.Gaps = append(d.Gaps, f.stale...)
 	slices.SortFunc(d.Records, compareRecords)
+	if d.out != nil && d.out.err != nil {
+		return Dataset{}, fmt.Errorf("%s: write: %w", id, d.out.err)
+	}
 	return d, nil
 }
 

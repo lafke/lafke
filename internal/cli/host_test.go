@@ -126,7 +126,7 @@ func TestHostWithoutDatabaseIsIncomplete(t *testing.T) {
 	for _, damaged := range []bool{false, true} {
 		if damaged {
 			saveAdvisories(t, store)
-			paths, err := filepath.Glob(filepath.Join(store.Dir, "*.json.gz"))
+			paths, err := filepath.Glob(filepath.Join(store.Dir, "*.data.gz"))
 			if err != nil || len(paths) == 0 {
 				t.Fatal("no datasets", err)
 			}

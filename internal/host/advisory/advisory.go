@@ -8,6 +8,10 @@ import "time"
 // Schema is bumped when a stored dataset can no longer be read by older code.
 const Schema = 1
 
+// parserRevision is bumped when the same input is read into different records, so that
+// an unchanged source is read again.
+const parserRevision = 1
+
 // Record statuses.
 const (
 	// Fixed: versions before Fixed are affected.
@@ -92,9 +96,30 @@ type Dataset struct {
 	KEV      []string           `json:"kev,omitempty"`
 	Cycles   map[string][]Cycle `json:"cycles,omitempty"`
 	Releases []Release          `json:"releases,omitempty"`
+
+	// out receives the records of a dataset that is written as it is read.
+	out *writer
+}
+
+// add takes one record of the source being read.
+func (d *Dataset) add(r Record) {
+	if d.out != nil {
+		d.out.record(r)
+		return
+	}
+	d.Records = append(d.Records, r)
+}
+
+// others counts the entries that are not records.
+func (d Dataset) others() int {
+	return len(d.Scores) + len(d.EPSS) + len(d.KEV) + len(d.Cycles) + len(d.Releases)
 }
 
 // Len is the number of entries, of whatever kind, the dataset holds.
 func (d Dataset) Len() int {
-	return len(d.Records) + len(d.Scores) + len(d.EPSS) + len(d.KEV) + len(d.Cycles) + len(d.Releases)
+	n := len(d.Records) + d.others()
+	if d.out != nil {
+		n += d.out.records
+	}
+	return n
 }

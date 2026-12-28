@@ -62,8 +62,8 @@ func (f *Fetcher) cve(ctx context.Context, d *Dataset) error {
 	if err != nil {
 		return err
 	}
-	defer discard(outer)
-	inner, err := innerArchive(outer)
+	defer f.release(outer)
+	inner, err := innerArchive(outer, f.Dir)
 	if err != nil {
 		return fmt.Errorf("%s: %w", url, err)
 	}
@@ -109,7 +109,9 @@ func (f *Fetcher) cve(ctx context.Context, d *Dataset) error {
 				released[x.Fixed] = x.Published
 			}
 		}
-		d.Records = append(d.Records, records...)
+		for _, rec := range records {
+			d.add(rec)
+		}
 	}
 	for version, date := range released {
 		d.Releases = append(d.Releases, Release{Version: version, Date: date})
@@ -130,7 +132,7 @@ func openZip(f *os.File) (*zip.Reader, error) {
 }
 
 // innerArchive unpacks the zip the release asset wraps into a temporary file.
-func innerArchive(outer *os.File) (*os.File, error) {
+func innerArchive(outer *os.File, dir string) (*os.File, error) {
 	z, err := openZip(outer)
 	if err != nil {
 		return nil, err
@@ -144,7 +146,7 @@ func innerArchive(outer *os.File) (*os.File, error) {
 			return nil, err
 		}
 		defer r.Close()
-		tmp, err := os.CreateTemp("", "lafke-cve-*")
+		tmp, err := os.CreateTemp(dir, ".tmp-cve-*")
 		if err != nil {
 			return nil, err
 		}

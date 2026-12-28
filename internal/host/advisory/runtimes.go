@@ -84,12 +84,10 @@ func (r osvRecord) records(keep func(ecosystem, name string) bool) []Record {
 
 func (f *Fetcher) golang(ctx context.Context, d *Dataset) error {
 	d.URL = osvBucket + "Go/all.zip"
-	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasPrefix(name, "GO-") }, func(raw []byte) error {
-		var r osvRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
+	return zipped(ctx, f, d.URL, func(name string) bool { return strings.HasPrefix(name, "GO-") }, parseOSV, func(r osvRecord) error {
+		for _, rec := range r.records(func(_, name string) bool { return name == "stdlib" || name == "toolchain" }) {
+			d.add(rec)
 		}
-		d.Records = append(d.Records, r.records(func(_, name string) bool { return name == "stdlib" || name == "toolchain" })...)
 		return nil
 	})
 }
@@ -116,12 +114,14 @@ func (f *Fetcher) npmTools(ctx context.Context, d *Dataset) error {
 				Next  string      `json:"next_page_token"`
 			}
 			err = json.NewDecoder(file).Decode(&page)
-			discard(file)
+			f.release(file)
 			if err != nil {
 				return fmt.Errorf("%s: %w", osvQueryURL, err)
 			}
 			for _, r := range page.Vulns {
-				d.Records = append(d.Records, r.records(func(eco, name string) bool { return eco == pkg.ecosystem && name == pkg.name })...)
+				for _, rec := range r.records(func(eco, name string) bool { return eco == pkg.ecosystem && name == pkg.name }) {
+					d.add(rec)
+				}
 			}
 			if token = page.Next; token == "" {
 				break

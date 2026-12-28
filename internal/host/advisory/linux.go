@@ -1,9 +1,11 @@
 package advisory
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -39,11 +41,7 @@ func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error
 	ecosystem := "Debian:" + version
 	d.URL = osvBucket + "Debian/all.zip"
 	d.Window = "Debian entries without a CVE are not included, and ones Debian has not yet determined read as open"
-	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasPrefix(name, "DEBIAN-CVE-") }, func(raw []byte) error {
-		var r osvRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
+	return zipped(ctx, f, d.URL, func(name string) bool { return strings.HasPrefix(name, "DEBIAN-CVE-") }, naming(ecosystem, parseRanged), func(r osvRecord) error {
 		if r.Withdrawn != "" {
 			return nil
 		}
@@ -74,10 +72,33 @@ func (f *Fetcher) debian(ctx context.Context, d *Dataset, codename string) error
 					rec.Note = "Debian has not rated it, and the export does not separate entries still undetermined"
 				}
 			}
-			d.Records = append(d.Records, rec)
+			d.add(rec)
 		}
 		return nil
 	})
+}
+
+// naming reads only the advisories whose text holds an ecosystem's name, since no
+// other one can yield a record of it.
+func naming(ecosystem string, parse func([]byte) (osvRecord, error)) func([]byte) (osvRecord, error) {
+	name := []byte(ecosystem)
+	return func(raw []byte) (osvRecord, error) {
+		if !bytes.Contains(raw, name) {
+			return osvRecord{}, nil
+		}
+		return parse(raw)
+	}
+}
+
+// parseRanged reads an advisory of a source that states ranges, without the lists of
+// versions and binary packages.
+func parseRanged(raw []byte) (osvRecord, error) { return parseOSV(prune(raw, "versions", "binaries")) }
+
+// parseOSV reads one advisory.
+func parseOSV(raw []byte) (osvRecord, error) {
+	var r osvRecord
+	err := json.Unmarshal(raw, &r)
+	return r, err
 }
 
 type osvRecord struct {
@@ -96,7 +117,9 @@ type osvRecord struct {
 			Name      string `json:"name"`
 			Ecosystem string `json:"ecosystem"`
 		} `json:"package"`
-		Versions []string `json:"versions"`
+		// Versions is decoded only where there is no range: it is the bulk of a
+		// distribution's export.
+		Versions json.RawMessage `json:"versions"`
 		Ranges   []struct {
 			Type   string `json:"type"`
 			Events []struct {
@@ -154,11 +177,7 @@ func (f *Fetcher) ubuntu(ctx context.Context, d *Dataset, version string) error 
 	// The export of one release, "Ubuntu:24.04:LTS/all.zip", is no longer rebuilt
 	// (last in October 2024), so the export of all releases is read.
 	d.URL = ubuntuExport
-	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasPrefix(name, "UBUNTU-CVE-") }, func(raw []byte) error {
-		var r osvRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
+	return zipped(ctx, f, d.URL, func(name string) bool { return strings.HasPrefix(name, "UBUNTU-CVE-") }, naming(":"+release, parseRanged), func(r osvRecord) error {
 		if r.Withdrawn != "" {
 			return nil
 		}
@@ -186,8 +205,8 @@ func (f *Fetcher) ubuntu(ctx context.Context, d *Dataset, version string) error 
 				found[rec.Package] = rec
 			}
 		}
-		for _, rec := range found {
-			d.Records = append(d.Records, rec)
+		for _, name := range slices.Sorted(maps.Keys(found)) {
+			d.add(found[name])
 		}
 		return nil
 	})
@@ -226,7 +245,7 @@ func (f *Fetcher) alpine(ctx context.Context, d *Dataset, branch string) error {
 							rec.Aliases = append(rec.Aliases, a)
 						}
 					}
-					d.Records = append(d.Records, rec)
+					d.add(rec)
 				}
 			}
 		}
@@ -255,12 +274,8 @@ func (f *Fetcher) debianArchive(ctx context.Context, d *Dataset, codename, versi
 func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir string, keep func(ecosystem string) bool) error {
 	d.URL = osvBucket + dir + "/all.zip"
 	d.Window = "errata list only vulnerabilities that have a fixed package; unfixed ones are unknown"
-	seen := map[[3]string]bool{}
-	return f.zipped(ctx, d.URL, func(string) bool { return true }, func(raw []byte) error {
-		var r osvRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
+	seen := keySet{}
+	return zipped(ctx, f, d.URL, func(string) bool { return true }, parseRanged, func(r osvRecord) error {
 		if r.Withdrawn != "" {
 			return nil
 		}
@@ -286,16 +301,14 @@ func (f *Fetcher) errata(ctx context.Context, d *Dataset, dir string, keep func(
 					}
 					for _, id := range ids {
 						// One fix is listed once per repository that ships it.
-						key := [3]string{a.Package.Name, id, e.Fixed}
-						if seen[key] {
+						if !seen.add(a.Package.Name, id, e.Fixed) {
 							continue
 						}
-						seen[key] = true
 						rec := Record{Package: a.Package.Name, ID: id, Fixed: e.Fixed, Status: Fixed, Severity: severityName(severity), CVSS: score, Vector: vector}
 						if id != r.ID {
 							rec.Aliases = []string{r.ID}
 						}
-						d.Records = append(d.Records, rec)
+						d.add(rec)
 					}
 				}
 			}

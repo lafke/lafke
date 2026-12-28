@@ -42,11 +42,7 @@ func (f *Fetcher) library(ctx context.Context, d *Dataset, ecosystem string) err
 		return fmt.Errorf("unknown ecosystem %q", ecosystem)
 	}
 	d.URL = osvBucket + dir + "/all.zip"
-	return f.zipped(ctx, d.URL, func(name string) bool { return strings.HasSuffix(name, ".json") }, func(raw []byte) error {
-		var r osvRecord
-		if err := json.Unmarshal(raw, &r); err != nil {
-			return err
-		}
+	return zipped(ctx, f, d.URL, func(name string) bool { return strings.HasSuffix(name, ".json") }, parseOSV, func(r osvRecord) error {
 		if r.Withdrawn != "" {
 			return nil
 		}
@@ -60,7 +56,13 @@ func (f *Fetcher) library(ctx context.Context, d *Dataset, ecosystem string) err
 			if a.Package.Ecosystem != dir || ranged[a.Package.Name] {
 				continue
 			}
-			for _, v := range a.Versions {
+			var listed []string
+			if len(a.Versions) > 0 {
+				if err := json.Unmarshal(a.Versions, &listed); err != nil {
+					return err
+				}
+			}
+			for _, v := range listed {
 				records = append(records, Record{Package: a.Package.Name, ID: r.ID, Aliases: r.Aliases, Introduced: v, LastAffected: v, Status: Open})
 			}
 		}
@@ -69,7 +71,7 @@ func (f *Fetcher) library(ctx context.Context, d *Dataset, ecosystem string) err
 			if strings.HasPrefix(r.ID, "MAL-") {
 				rec.Severity, rec.Note = "critical", "the package is reported as malicious"
 			}
-			d.Records = append(d.Records, rec)
+			d.add(rec)
 		}
 		return nil
 	})

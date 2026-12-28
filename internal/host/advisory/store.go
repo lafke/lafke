@@ -1,15 +1,21 @@
 package advisory
 
 import (
-	"compress/gzip"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
+	"time"
+
+	"github.com/klauspost/compress/gzip"
 )
 
 var (
@@ -17,12 +23,49 @@ var (
 	ErrMissing = errors.New("not downloaded")
 	// ErrCorrupt reports a dataset that cannot be trusted.
 	ErrCorrupt = errors.New("damaged or written by another version")
+	// ErrNoPrevious reports that there is no earlier copy to go back to.
+	ErrNoPrevious = errors.New("no previous copy is kept")
 )
 
 const maxStored = 1 << 30
 
 // Store is the directory holding downloaded datasets.
+//
+// Each dataset is a data file named after its content and a manifest that points at it.
+// Replacing the manifest is the only step a reader can observe, and the data file of the
+// copy before is kept, so a reader that started earlier still finishes and an update can
+// be undone.
+//
+// The digests in a manifest detect damage and mix-ups. They do not authenticate the
+// data: whoever can write to the directory can write both.
 type Store struct{ Dir string }
+
+// Input is one file a dataset was built from, as its publisher identified it.
+type Input struct {
+	URL      string `json:"url"`
+	ETag     string `json:"etag,omitempty"`
+	Modified string `json:"modified,omitempty"`
+}
+
+// Generation describes one stored copy of a dataset.
+type Generation struct {
+	File      string    `json:"file"`
+	SHA256    string    `json:"sha256"`
+	Entries   int       `json:"entries"`
+	FetchedAt time.Time `json:"fetchedAt"`
+	// CheckedAt is the last time the publisher confirmed nothing had changed.
+	CheckedAt time.Time `json:"checkedAt,omitzero"`
+	// Parser is the revision of the code that read the inputs.
+	Parser int     `json:"parser,omitempty"`
+	Inputs []Input `json:"inputs,omitempty"`
+}
+
+type manifest struct {
+	Schema   int         `json:"schema"`
+	ID       string      `json:"id"`
+	Current  Generation  `json:"current"`
+	Previous *Generation `json:"previous,omitempty"`
+}
 
 // DefaultDir is the database directory in the user's cache.
 func DefaultDir() (string, error) {
@@ -33,15 +76,53 @@ func DefaultDir() (string, error) {
 	return filepath.Join(root, "lafke", "host-db"), nil
 }
 
-func (s Store) path(id string) string {
-	// A colon is not allowed in a Windows file name.
-	return filepath.Join(s.Dir, strings.NewReplacer(":", "-", "/", "-", `\`, "-").Replace(id)+".json.gz")
+// A colon is not allowed in a Windows file name.
+func baseName(id string) string { return strings.NewReplacer(":", "-", "/", "-", `\`, "-").Replace(id) }
+
+// legacyPath is where a version without manifests stored a dataset.
+func (s Store) legacyPath(id string) string { return filepath.Join(s.Dir, baseName(id)+".json.gz") }
+
+func (s Store) manifestPath(id string) string {
+	return filepath.Join(s.Dir, baseName(id)+".manifest.json")
 }
 
-// Save replaces a dataset atomically, so a reader sees the old one or the new one.
-func (s Store) Save(d Dataset) error {
-	d.Schema = Schema
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+func (s Store) manifest(id string) (manifest, error) {
+	var m manifest
+	raw, err := os.ReadFile(s.manifestPath(id))
+	if errors.Is(err, fs.ErrNotExist) {
+		return m, ErrMissing
+	}
+	if err != nil {
+		return m, err
+	}
+	// A file name is taken from the manifest, so it may not lead anywhere else.
+	ok := func(g Generation) bool {
+		return g.File == filepath.Base(g.File) && strings.HasPrefix(g.File, baseName(id)+".") && strings.HasSuffix(g.File, ".data.gz")
+	}
+	if json.Unmarshal(raw, &m) != nil || m.Schema != Schema || m.ID != id || !ok(m.Current) || m.Previous != nil && !ok(*m.Previous) {
+		return manifest{}, fmt.Errorf("%s: %w", id, ErrCorrupt)
+	}
+	return m, nil
+}
+
+// Current describes the copy of a dataset a scan reads.
+func (s Store) Current(id string) (Generation, bool) {
+	m, err := s.manifest(id)
+	return m.Current, err == nil
+}
+
+// Previous describes the copy an update replaced, if it is still kept.
+func (s Store) Previous(id string) (Generation, bool) {
+	m, err := s.manifest(id)
+	if err != nil || m.Previous == nil {
+		return Generation{}, false
+	}
+	return *m.Previous, true
+}
+
+func (s Store) writeManifest(m manifest) error {
+	raw, err := json.MarshalIndent(m, "", "  ")
+	if err != nil {
 		return err
 	}
 	tmp, err := os.CreateTemp(s.Dir, ".tmp-*")
@@ -49,13 +130,146 @@ func (s Store) Save(d Dataset) error {
 		return err
 	}
 	defer os.Remove(tmp.Name())
-	zw := gzip.NewWriter(tmp)
-	err = json.NewEncoder(zw).Encode(d)
-	err = errors.Join(err, zw.Close(), tmp.Close())
+	_, err = tmp.Write(raw)
+	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), s.manifestPath(m.ID))
+}
+
+// writer streams a dataset to disk, so that the records of a large source are never all
+// in memory. The records come first and the rest of the dataset follows them.
+type writer struct {
+	file    *os.File
+	digest  hash.Hash
+	zip     *gzip.Writer
+	records int
+	err     error
+	// seen is told about every record written.
+	seen func(Record)
+}
+
+func (s Store) writer() (*writer, error) {
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return nil, err
+	}
+	file, err := os.CreateTemp(s.Dir, ".tmp-*")
+	if err != nil {
+		return nil, err
+	}
+	w := &writer{file: file, digest: sha256.New()}
+	w.zip = gzip.NewWriter(io.MultiWriter(file, w.digest))
+	w.write([]byte(`{"records":[`))
+	return w, nil
+}
+
+func (w *writer) write(b []byte) {
+	if w.err == nil {
+		_, w.err = w.zip.Write(b)
+	}
+}
+
+func (w *writer) record(r Record) {
+	raw, err := json.Marshal(r)
+	if err != nil {
+		w.err = errors.Join(w.err, err)
+		return
+	}
+	if w.records > 0 {
+		w.write([]byte{','})
+	}
+	w.write(raw)
+	w.records++
+	if w.seen != nil {
+		w.seen(r)
+	}
+}
+
+func (w *writer) discard() {
+	w.file.Close()
+	os.Remove(w.file.Name())
+}
+
+// Save replaces a dataset atomically, so a reader sees the old one or the new one.
+func (s Store) Save(d Dataset) error { return s.save(d, nil) }
+
+func (s Store) save(d Dataset, inputs []Input) error {
+	d.Schema = Schema
+	w := d.out
+	if w == nil {
+		var err error
+		if w, err = s.writer(); err != nil {
+			return err
+		}
+	}
+	defer w.discard()
+	for _, r := range d.Records {
+		w.record(r)
+	}
+	d.Records = nil
+	rest, err := json.Marshal(d)
 	if err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), s.path(d.ID))
+	w.write([]byte("],"))
+	w.write(rest[1:])
+	if err := errors.Join(w.err, w.zip.Close(), w.file.Sync(), w.file.Close()); err != nil {
+		return err
+	}
+	digest := hex.EncodeToString(w.digest.Sum(nil))
+	next := manifest{Schema: Schema, ID: d.ID, Current: Generation{
+		File: baseName(d.ID) + "." + digest[:16] + ".data.gz", SHA256: digest,
+		Entries: w.records + d.others(), FetchedAt: d.FetchedAt, Parser: parserRevision, Inputs: inputs,
+	}}
+	old, oldErr := s.manifest(d.ID)
+	if oldErr == nil {
+		if old.Current.File != next.Current.File {
+			next.Previous = &old.Current
+		} else {
+			next.Previous = old.Previous
+		}
+	}
+	if err := os.Rename(w.file.Name(), filepath.Join(s.Dir, next.Current.File)); err != nil {
+		return err
+	}
+	if err := s.writeManifest(next); err != nil {
+		return err
+	}
+	// Only the copy before the previous one is no longer needed.
+	if oldErr == nil && old.Previous != nil && old.Previous.File != next.Current.File &&
+		(next.Previous == nil || old.Previous.File != next.Previous.File) {
+		os.Remove(filepath.Join(s.Dir, old.Previous.File))
+	}
+	os.Remove(s.legacyPath(d.ID))
+	return nil
+}
+
+// Touch records that the publisher still serves what the current copy was built from.
+func (s Store) Touch(id string, at time.Time) error {
+	m, err := s.manifest(id)
+	if err != nil {
+		return err
+	}
+	m.Current.CheckedAt = at
+	return s.writeManifest(m)
+}
+
+// Rollback swaps the current copy of a dataset with the previous one. The inputs of the
+// restored copy are forgotten, so the next update reads the source again.
+func (s Store) Rollback(id string) (Generation, error) {
+	m, err := s.manifest(id)
+	if err != nil {
+		return Generation{}, err
+	}
+	if m.Previous == nil {
+		return Generation{}, ErrNoPrevious
+	}
+	m.Current, *m.Previous = *m.Previous, m.Current
+	m.Current.Inputs, m.Current.CheckedAt = nil, time.Time{}
+	if _, err := s.load(id, m.Current, nil); err != nil {
+		return Generation{}, err
+	}
+	return m.Current, s.writeManifest(m)
 }
 
 // Load reads a dataset.
@@ -64,11 +278,36 @@ func (s Store) Load(id string) (Dataset, error) { return s.LoadPackages(id, nil)
 // LoadPackages reads a dataset, keeping the records of the packages keep accepts, or
 // every record when keep is nil. In a dataset of scores keep is asked about CVE
 // identifiers. A source holds far more than one system needs, so it is filtered as it
-// is read. The whole file is still read, and the gzip checksum catches truncation and
-// bit rot.
+// is read. The whole file is still read, and its digest must match the manifest.
 func (s Store) LoadPackages(id string, keep func(pkg string) bool) (Dataset, error) {
+	for attempt := 0; ; attempt++ {
+		m, err := s.manifest(id)
+		if errors.Is(err, ErrMissing) {
+			return s.load(id, Generation{}, keep)
+		}
+		if err != nil {
+			return Dataset{}, err
+		}
+		d, err := s.load(id, m.Current, keep)
+		// An update may have removed the file between the two reads.
+		if errors.Is(err, ErrMissing) && attempt == 0 {
+			continue
+		}
+		if errors.Is(err, ErrMissing) {
+			err = fmt.Errorf("%s: %w", id, ErrCorrupt)
+		}
+		return d, err
+	}
+}
+
+// load reads one generation; the zero generation is the file without a manifest.
+func (s Store) load(id string, g Generation, keep func(string) bool) (Dataset, error) {
 	var d Dataset
-	f, err := os.Open(s.path(id))
+	path := s.legacyPath(id)
+	if g.File != "" {
+		path = filepath.Join(s.Dir, g.File)
+	}
+	f, err := os.Open(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		return d, ErrMissing
 	}
@@ -76,20 +315,30 @@ func (s Store) LoadPackages(id string, keep func(pkg string) bool) (Dataset, err
 		return d, err
 	}
 	defer f.Close()
-	zr, err := gzip.NewReader(f)
+	digest := sha256.New()
+	raw := io.TeeReader(f, digest)
+	zr, err := gzip.NewReader(raw)
 	if err != nil {
 		return d, fmt.Errorf("%s: %w", id, ErrCorrupt)
 	}
 	total, err := decode(io.LimitReader(zr, maxStored), &d, keep)
-	if err != nil || d.Schema != Schema || d.ID != id || d.FetchedAt.IsZero() || d.Len()+total == 0 {
+	if err == nil {
+		_, err = io.Copy(io.Discard, raw)
+	}
+	if err != nil || d.Schema != Schema || d.ID != id || d.FetchedAt.IsZero() || d.Len()+total == 0 ||
+		g.File != "" && hex.EncodeToString(digest.Sum(nil)) != g.SHA256 {
 		return Dataset{}, fmt.Errorf("%s: %w", id, ErrCorrupt)
 	}
+	if g.CheckedAt.After(d.FetchedAt) {
+		d.FetchedAt = g.CheckedAt
+	}
+	slices.SortFunc(d.Records, compareRecords)
 	return d, nil
 }
 
 // decode reads a stored dataset one record at a time and returns how many entries it
-// held, kept or not. Records and scores are too large to decode as a whole when only
-// a few of them are needed.
+// held but did not keep. Records and scores are too large to decode as a whole when
+// only a few of them are needed.
 func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
 	dec := json.NewDecoder(r)
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
@@ -192,50 +441,121 @@ func entries[V any](dec *json.Decoder, into *map[string]V, total *int, keep func
 	})
 }
 
-// List returns the identifiers of the datasets that can be read.
+// List returns the identifiers of the datasets that are stored.
 func (s Store) List() []string {
-	matches, err := filepath.Glob(filepath.Join(s.Dir, "*.json.gz"))
-	if err != nil {
-		return nil
-	}
 	var ids []string
-	for _, m := range matches {
-		name := strings.TrimSuffix(filepath.Base(m), ".json.gz")
+	add := func(pattern string, identify func(string) string) {
+		matches, err := filepath.Glob(filepath.Join(s.Dir, pattern))
+		if err != nil {
+			return
+		}
+		for _, m := range matches {
+			if id := identify(m); id != "" && !slices.Contains(ids, id) {
+				ids = append(ids, id)
+			}
+		}
+	}
+	add("*.manifest.json", func(path string) string {
+		var m manifest
+		raw, err := os.ReadFile(path)
+		if err != nil || json.Unmarshal(raw, &m) != nil || filepath.Base(s.manifestPath(m.ID)) != filepath.Base(path) {
+			return ""
+		}
+		return m.ID
+	})
+	add("*.json.gz", func(path string) string {
+		name := strings.TrimSuffix(filepath.Base(path), ".json.gz")
 		// The file name replaces the colon that separates a source from its release.
 		for _, prefix := range []string{"debian", "ubuntu", "alpine", "almalinux", "rocky", "rhel", "opensuse", "osv"} {
 			if rest, ok := strings.CutPrefix(name, prefix+"-"); ok {
-				name = prefix + ":" + rest
-				break
+				return prefix + ":" + rest
 			}
 		}
-		ids = append(ids, name)
-	}
+		return name
+	})
+	slices.Sort(ids)
 	return ids
 }
 
 // Remove deletes every file the store wrote and returns how many datasets there were.
 func (s Store) Remove() (int, error) {
-	entries, err := os.ReadDir(s.Dir)
+	unlock, err := s.Lock()
 	if errors.Is(err, fs.ErrNotExist) {
 		return 0, nil
 	}
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for _, e := range entries {
-		data := strings.HasSuffix(e.Name(), ".json.gz")
-		if e.IsDir() || (!data && !strings.HasPrefix(e.Name(), ".tmp-")) {
+	n := len(s.List())
+	files, err := os.ReadDir(s.Dir)
+	if err != nil {
+		unlock()
+		return 0, err
+	}
+	for _, e := range files {
+		name := e.Name()
+		ours := strings.HasSuffix(name, ".json.gz") || strings.HasSuffix(name, ".data.gz") ||
+			strings.HasSuffix(name, ".manifest.json") || strings.HasPrefix(name, ".tmp-")
+		if e.IsDir() || !ours {
 			continue
 		}
-		if err := os.Remove(filepath.Join(s.Dir, e.Name())); err != nil {
-			return n, err
-		}
-		if data {
-			n++
+		if err := os.Remove(filepath.Join(s.Dir, name)); err != nil {
+			unlock()
+			return 0, err
 		}
 	}
+	unlock()
+	os.Remove(filepath.Join(s.Dir, lockName))
 	// Fails when something else is in the directory, which is then kept.
 	_ = os.Remove(s.Dir)
 	return n, nil
+}
+
+const lockName = ".lock"
+
+// ErrLocked reports that another process is changing the store.
+var ErrLocked = errors.New("another lafke process is updating the database")
+
+// Lock keeps other writers out until the returned function is called. Readers need no
+// lock. The store directory must exist.
+func (s Store) Lock() (func(), error) {
+	f, err := os.OpenFile(filepath.Join(s.Dir, lockName), os.O_CREATE|os.O_RDWR, 0o600)
+	if err != nil {
+		return nil, err
+	}
+	if err := lockFile(f); err != nil {
+		f.Close()
+		return nil, ErrLocked
+	}
+	return func() { f.Close() }, nil
+}
+
+// Sweep removes what an interrupted update left behind. The caller holds the lock.
+func (s Store) Sweep() {
+	files, err := os.ReadDir(s.Dir)
+	if err != nil {
+		return
+	}
+	kept := map[string]bool{}
+	unreadable := false
+	for _, id := range s.List() {
+		m, err := s.manifest(id)
+		if errors.Is(err, ErrMissing) {
+			continue
+		}
+		if err != nil {
+			unreadable = true
+			continue
+		}
+		kept[m.Current.File] = true
+		if m.Previous != nil {
+			kept[m.Previous.File] = true
+		}
+	}
+	for _, e := range files {
+		name := e.Name()
+		if strings.HasPrefix(name, ".tmp-") || !unreadable && strings.HasSuffix(name, ".data.gz") && !kept[name] {
+			os.Remove(filepath.Join(s.Dir, name))
+		}
+	}
 }

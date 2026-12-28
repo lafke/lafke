@@ -68,7 +68,9 @@ func (f *Fetcher) rockyInvestigating(ctx context.Context, d *Dataset, major stri
 	if total > 0 && len(added) == 0 {
 		return errors.New("no row could be read; the format may have changed")
 	}
-	d.Records = append(d.Records, added...)
+	for _, rec := range added {
+		d.add(rec)
+	}
 	return nil
 }
 
@@ -213,20 +215,27 @@ func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major stri
 			d.Gaps = append(d.Gaps, "Red Hat publishes no machine readable list lafke reads for release "+major+", so "+fixedOnly)
 			return
 		}
+		// Red Hat speaks for its own builds. For AlmaLinux it is only a lead.
+		add := func(rec Record) {
+			if distro == "almalinux" {
+				rec.Status = Potential
+				rec.Note = "Red Hat lists this for its own build; AlmaLinux has not said whether its package is affected"
+			}
+			d.add(rec)
+		}
 		records, err := f.redHatUnfixed(ctx, major)
+		if err == nil {
+			for _, rec := range records {
+				add(rec)
+			}
+		}
 		if err != nil {
 			d.Gaps = append(d.Gaps, "Red Hat's list of unfixed vulnerabilities could not be read, so "+fixedOnly)
 			return
 		}
 		d.Window = "errata, and what Red Hat lists as unfixed or under investigation"
 		if distro == "almalinux" {
-			// Red Hat speaks for its own builds. For AlmaLinux it is only a lead.
-			for i := range records {
-				records[i].Status = Potential
-				records[i].Note = "Red Hat lists this for its own build; AlmaLinux has not said whether its package is affected"
-			}
 			d.Window = "AlmaLinux errata; what Red Hat lists as unfixed is reported as possibly affecting AlmaLinux, not as confirmed"
 		}
-		d.Records = append(d.Records, records...)
 	}
 }

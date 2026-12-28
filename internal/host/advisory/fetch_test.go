@@ -386,7 +386,11 @@ func TestUpdateKeepsTheOldCopyAndStoreDetectsDamage(t *testing.T) {
 	if _, err := store.Load("epss"); !errors.Is(err, advisory.ErrMissing) {
 		t.Fatalf("missing: %v", err)
 	}
-	file := filepath.Join(store.Dir, "kev.json.gz")
+	g, ok2 := store.Current("kev")
+	if !ok2 {
+		t.Fatal("no manifest")
+	}
+	file := filepath.Join(store.Dir, g.File)
 	raw, err := os.ReadFile(file)
 	if err != nil {
 		t.Fatal(err)
@@ -548,6 +552,8 @@ func TestStoreReadsOnlyTheWantedPackages(t *testing.T) {
 		t.Fatalf("%+v %v", got, err)
 	}
 	for _, damaged := range []string{`{"schema":1,"id":"debian:trixie","records":[{"p":"a"}`, `{"schema":1,"records":3}`, `[]`, `{"schema":1} {}`} {
+		// Without a manifest the file a previous version wrote is read.
+		os.Remove(filepath.Join(store.Dir, "debian-trixie.manifest.json"))
 		if err := os.WriteFile(filepath.Join(store.Dir, "debian-trixie.json.gz"), []byte(gz(damaged)), 0o600); err != nil {
 			t.Fatal(err)
 		}
