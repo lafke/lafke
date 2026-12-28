@@ -295,7 +295,17 @@ func (m *matcher) evaluate(t target, records []advisory.Record) {
 		}
 	}
 	backported := streamRepaired(t, records)
+	var bounded map[string]bool
+	if strings.HasPrefix(t.dataset, "osv:") {
+		bounded = fixedIDs(records)
+	}
 	for _, r := range records {
+		// An unreviewed record that names no version at all does not outweigh another
+		// record of the same vulnerability that names the fixed one.
+		if r.Status == advisory.Open && r.Introduced == "" && r.Fixed == "" && r.LastAffected == "" &&
+			(bounded[r.ID] || slices.ContainsFunc(r.Aliases, func(id string) bool { return bounded[id] })) {
+			continue
+		}
 		if r.Fixed == "" && repaired[r.ID] || backported[r.ID] {
 			continue
 		}
@@ -335,6 +345,21 @@ func (m *matcher) evaluate(t target, records []advisory.Record) {
 		slices.SortStableFunc(v.ids, func(a, b string) int { return cmp.Compare(idRank(a), idRank(b)) })
 		m.report(t, v.ids, v.records)
 	}
+}
+
+// fixedIDs holds every identifier of the records that name a fixed version.
+func fixedIDs(records []advisory.Record) map[string]bool {
+	ids := map[string]bool{}
+	for _, r := range records {
+		if r.Fixed == "" {
+			continue
+		}
+		ids[r.ID] = true
+		for _, id := range r.Aliases {
+			ids[id] = true
+		}
+	}
+	return ids
 }
 
 func idRank(id string) int {

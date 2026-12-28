@@ -503,3 +503,17 @@ func TestOlderRPMKernelsAreNotReported(t *testing.T) {
 		t.Fatalf("checks = %v", got)
 	}
 }
+
+func TestARangelessRecordDefersToAFixedOne(t *testing.T) {
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{
+		{Kind: inventory.KindLibrary, Ecosystem: "golang", Name: "example.test/m", Version: "2.0.13"},
+	}}
+	r := matcher.Match(inv, loader(nil, set("osv:golang",
+		advisory.Record{Package: "example.test/m", ID: "CVE-2026-1", Aliases: []string{"GO-2026-1"}, Fixed: "2.0.13", Status: advisory.Fixed},
+		advisory.Record{Package: "example.test/m", ID: "CVE-2026-1", Aliases: []string{"GO-2026-1"}, Status: advisory.Open},
+		advisory.Record{Package: "example.test/m", ID: "CVE-2026-2", Status: advisory.Open},
+	)), now)
+	if got := keys(r); len(got) != 1 || !strings.Contains(got[0], "CVE-2026-2") {
+		t.Fatal(got)
+	}
+}
