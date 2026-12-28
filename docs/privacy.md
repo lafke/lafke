@@ -150,6 +150,9 @@ score. Nothing is written to `lafke.lock`.
 
 ## Host scanning
 
+`lafke artifact` reads only the files it is given, sends nothing about them and uses no
+network. See [artifact scanning](artifact.md).
+
 `lafke host` and `lafke security --host` read installed software and settings and
 match them on the machine. The scan uses no network and sends nothing. Only
 `lafke host db update` downloads public advisory feeds; the requests carry no

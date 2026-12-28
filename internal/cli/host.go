@@ -106,7 +106,7 @@ Accepted findings are read only from the file named by --exceptions.`,
 			if err != nil {
 				return opErr(err)
 			}
-			if err := hostIncompleteErr(report); err != nil {
+			if err := scanIncompleteErr(report); err != nil {
 				return err
 			}
 			if !opts.noFail {

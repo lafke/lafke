@@ -53,7 +53,14 @@ func WriteText(w io.Writer, r Report) {
 	}
 	fmt.Fprintln(w)
 	if s := r.Scan; s != nil {
-		fmt.Fprintf(w, "host scan %s: %s, %d components\n", s.Status, s.describe(), s.Components)
+		about := s.describe()
+		if about != "" {
+			about += ", "
+		}
+		fmt.Fprintf(w, "%s scan %s: %s%d components\n", r.Tool, s.Status, about, s.Components)
+		for _, f := range s.Files {
+			fmt.Fprintf(w, "  file %s: %s\n", f.Path, f.describe())
+		}
 		for _, d := range s.Data {
 			fmt.Fprintf(w, "  data %s, downloaded %s\n", d.ID, d.FetchedAt)
 		}

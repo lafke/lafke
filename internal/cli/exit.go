@@ -5,7 +5,6 @@ import (
 	"fmt"
 
 	"github.com/lafke/lafke/internal/finding"
-	"github.com/lafke/lafke/internal/host"
 )
 
 const (
@@ -54,17 +53,7 @@ func incompleteErr(report finding.Report) error {
 		}
 	}
 	if n == 0 {
-		return hostIncompleteErr(report)
+		return scanIncompleteErr(report)
 	}
 	return exitError{code: exitFail, msg: fmt.Sprintf("source analysis incomplete: %d file(s) not analyzed; vulnerabilities in them are unknown, not absent", n)}
-}
-
-// hostIncompleteErr fails a host scan that could not run a check it should have.
-func hostIncompleteErr(report finding.Report) error {
-	for _, f := range report.Findings {
-		if f.ID == host.IncompleteID && f.Suppressed == nil {
-			return exitError{code: exitFail, msg: "host scan incomplete: see " + host.IncompleteID + " findings; what they cover is unknown, not safe"}
-		}
-	}
-	return nil
 }

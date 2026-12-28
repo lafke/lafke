@@ -2,6 +2,8 @@ package finding
 
 import (
 	"fmt"
+	"maps"
+	"slices"
 	"strings"
 )
 
@@ -15,6 +17,21 @@ type Scan struct {
 	Components int          `json:"components"`
 	Checks     []Check      `json:"checks"`
 	Data       []DataSource `json:"data"`
+	// Files are the built files an artifact analysis read.
+	Files []ArtifactFile `json:"files,omitempty"`
+}
+
+// ArtifactFile is one built file that was analyzed. Protections are what the file
+// asks for, not what the system running it enforces.
+type ArtifactFile struct {
+	Path        string            `json:"path"`
+	Kind        string            `json:"kind"`
+	SHA256      string            `json:"sha256,omitempty"`
+	Size        int64             `json:"size"`
+	Arch        string            `json:"arch,omitempty"`
+	Toolchain   string            `json:"toolchain,omitempty"`
+	Protections map[string]string `json:"protections,omitempty"`
+	Build       map[string]string `json:"build,omitempty"`
 }
 
 // Platform is the inspected system. It carries no host name or user name.
@@ -46,6 +63,17 @@ type DataSource struct {
 func (s Scan) describe() string {
 	p := s.Platform
 	return strings.Join(strings.Fields(p.OS+" "+p.Version+" "+p.Arch), " ")
+}
+
+func (f ArtifactFile) describe() string {
+	parts := []string{strings.Join(strings.Fields(f.Kind+" "+f.Arch+" "+f.Toolchain), " ")}
+	for _, name := range slices.Sorted(maps.Keys(f.Protections)) {
+		parts = append(parts, name+"="+f.Protections[name])
+	}
+	if f.SHA256 != "" {
+		parts = append(parts, "sha256:"+f.SHA256)
+	}
+	return strings.Join(parts, ", ")
 }
 
 func (a Advisory) risk() string {

@@ -24,3 +24,15 @@ func SetHostTransport(transport http.RoundTripper) func() {
 	}
 	return func() { hostFetcher = old }
 }
+
+// ExitStatus is the exit status Execute gives an error from a command.
+func ExitStatus(err error) int {
+	var e exitError
+	switch {
+	case err == nil:
+		return exitOK
+	case asExit(err, &e):
+		return e.code
+	}
+	return exitFail
+}

@@ -11,6 +11,7 @@ never uploaded.
 - **One report**: `security` combines all of the above; output as text, JSON, SARIF, JUnit
   or Markdown.
 - **Host**: `host` checks this machine's installed software and security settings.
+- **Artifacts**: `artifact` scans built binaries and packages for vulnerable dependencies.
 
 ## Install
 
@@ -63,6 +64,7 @@ lafke sast .                 # find vulnerabilities in your source
 lafke security . --format sarif
 lafke host db update         # download advisories for this machine
 lafke host                   # vulnerable software and risky settings
+lafke artifact ./dist        # vulnerable dependencies in built files
 ```
 
 Run `lafke --help` for all commands, and `--offline` to skip remote lookups.
@@ -158,6 +160,7 @@ keeps the cache. Project files such as `lafke.lock` are never touched.
 
 - [Trust model](docs/trust-model.md) and [threat model](docs/threat-model.md)
 - [Host scanning](docs/host.md): what `lafke host` checks and does not check
+- [Artifact scanning](docs/artifact.md): what `lafke artifact` reads and reports
 - [Lockfile format](docs/lockfile.md) and [specification](docs/specification.md)
 - [Privacy](docs/privacy.md): what leaves your machine, and what does not
 - [Enterprise](docs/enterprise.md)
