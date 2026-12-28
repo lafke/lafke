@@ -132,6 +132,10 @@ matched vulnerabilities. They state no dependency relationships that were not
 observed, and a component that could not be detected is absent, so check the scan
 status before treating a document as complete.
 
+Licenses are recorded for rpm and apk packages, as the package database states them.
+Debian's packages state theirs only in free-form copyright files, so none is listed for
+them. Dependencies between operating system packages are not listed.
+
 ## VEX
 
 A VEX document can accept a finding only when Lafke can establish who wrote it. The
