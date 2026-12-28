@@ -146,6 +146,11 @@ jobs:
       - name: Smoke
         shell: bash
         run: LAFKE_BIN="${{ github.workspace }}/bin/lafke" go test -tags smoke -count=1 ./scripts/smoke
+      - name: Host scan and database
+        shell: bash
+        run: |
+          go test -tags smoke -count=1 -v -run '^TestNative' ./internal/host
+          go test -count=1 ./internal/host/advisory
       - name: Verify examples
         shell: bash
         run: |
