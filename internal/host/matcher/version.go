@@ -221,7 +221,7 @@ func rpmPart(a, b string, pacman bool) int {
 	}
 }
 
-var apkVersion = regexp.MustCompile(`^(\d+(?:\.\d+)*)([a-z])?((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)\d*)*)(?:~[0-9a-f]+)?(?:-r(\d+))?$`)
+var apkVersion = regexp.MustCompile(`^(\d+(?:\.\d+)*)([a-z])?((?:_(?:alpha|beta|pre|rc|cvs|svn|git|hg|p)\d*)*)(?:~([0-9a-f]+))?(?:-r(\d+))?$`)
 
 var apkSuffix = map[string]int{"alpha": -4, "beta": -3, "pre": -2, "rc": -1, "cvs": 1, "svn": 2, "git": 3, "hg": 4, "p": 5}
 
@@ -261,7 +261,8 @@ func compareAPK(a, b string) (int, bool) {
 			return c, true
 		}
 	}
-	return compareNumbers(x[4], y[4]), true
+	// The commit hash a build names comes after its suffixes and before the revision.
+	return cmp.Or(strings.Compare(x[4], y[4]), compareNumbers(x[5], y[5])), true
 }
 
 // compareSemver orders dotted numbers of any length with a semantic-versioning
