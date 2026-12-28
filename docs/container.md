@@ -55,9 +55,39 @@ visible to the running container, but anyone who has the image can read it.
 
 - rpm databases in Berkeley DB or ndb format (such as RHEL 8, openSUSE Leap) are
   not read and make the scan incomplete.
-- AlmaLinux, Rocky, RHEL, openSUSE and Alpine advisories list fixed vulnerabilities
-  only, so unfixed ones are not reported.
+- A report with no findings does not show that the image has no vulnerabilities.
+  Read the scan's status, checks and each data source's coverage.
+- Unfixed vulnerabilities are covered as far as each source publishes them
+  ([host scanning](host.md#what-a-finding-claims)): Alpine and openSUSE not at all,
+  RHEL, AlmaLinux and Rocky only for releases 8 and 9, and for Rocky only the CVEs
+  it lists as under investigation.
 - The kernel is the container host's and is not judged.
 - Software copied into an image without package metadata, such as a compiled C
   library, is not detected.
-- Image signatures are not verified here.
+- The trivy analysis does not verify image signatures.
+
+## Image signatures
+
+The native analysis of a registry image can require a cosign signature:
+
+```sh
+lafke container ghcr.io/owner/app@sha256:<digest> --scanner native --network allow-all \
+  --signature-key cosign.pub
+lafke container gcr.io/distroless/static-debian12 --scanner native --network allow-all \
+  --signature-identity keyless@distroless.iam.gserviceaccount.com \
+  --signature-issuer https://accounts.google.com
+```
+
+| Point | Behavior |
+|---|---|
+| What is verified | the digest the reference resolved to: the index of a multi-platform image. The analyzed platform is reached from it by digest. |
+| Formats | a Sigstore bundle attached as an OCI referrer (cosign 3), and the `sha256-<digest>.sig` tag (cosign 2) |
+| Signer | a PEM public key, or an exact certificate identity and its OIDC issuer |
+| Keyless requirements | a certificate chain to the Sigstore trusted root, a certificate timestamp and a transparency log entry |
+| Trusted root | `--trusted-root <file>`, or fetched from the public Sigstore instance through TUF |
+| Outcome | the `image-signature` check names the digest, method and signer. A missing signature and one that does not verify are both a critical `image:signature-unverified` finding, and the check says which. |
+| Attestations | the predicate types of bundles the same signer signed are listed. Their content is not evaluated, and `.att` tags are not read. |
+
+Verification needs the registry, so it is not available with `--archive` or
+`--offline`. Without a digest in the reference, the tag may point to another image
+tomorrow: deploy the digest the report names. Notary signatures are not read.

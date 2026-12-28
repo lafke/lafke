@@ -156,7 +156,10 @@ network. See [artifact scanning](artifact.md).
 `lafke rootfs` and `lafke container --scanner native --archive` use no network.
 Without `--archive`, the native analysis asks the named registry for that image, over
 HTTPS and without credentials, and needs `--network allow-all`. See
-[container scanning](container.md).
+[container scanning](container.md). With `--signature-key` or `--signature-identity`
+it also asks that registry for the image's signatures. A keyless check without
+`--trusted-root`, here or for `--vex-trust`, downloads the Sigstore trusted root
+from `tuf-repo-cdn.sigstore.dev`, which carries nothing about what is being verified.
 
 `lafke host` and `lafke security --host` read installed software and settings and
 match them on the machine. The scan uses no network and sends nothing. Only
