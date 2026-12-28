@@ -147,6 +147,8 @@ jobs:
         shell: bash
         run: LAFKE_BIN="${{ github.workspace }}/bin/lafke" go test -tags smoke -count=1 -v ./scripts/smoke
       - name: Host scan and database
+        # The timings are what explains a smoke failure.
+        if: ${{ !cancelled() }}
         shell: bash
         run: |
           go test -tags smoke -count=1 -v -run '^TestNative' ./internal/host

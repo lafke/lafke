@@ -144,7 +144,7 @@ func TestHost(t *testing.T) {
 		}
 		for _, name := range names {
 			if status[name] != "complete" {
-				t.Errorf("%s is %q, want complete", name, status[name])
+				t.Errorf("%s is %q, want complete; checks: %+v", name, status[name], got.Scan.Checks)
 			}
 		}
 	}
