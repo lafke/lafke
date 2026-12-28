@@ -11,6 +11,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"time"
@@ -134,7 +135,19 @@ func (s Store) writeManifest(m manifest) error {
 	if err = errors.Join(err, tmp.Sync(), tmp.Close()); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), s.manifestPath(m.ID))
+	return replace(tmp.Name(), s.manifestPath(m.ID))
+}
+
+// replace renames from over to. Windows does not replace a file that is open, and a
+// scan holds a manifest open for the moment it reads it, so there the rename is retried.
+func replace(from, to string) error {
+	for attempt := 0; ; attempt++ {
+		err := os.Rename(from, to)
+		if err == nil || runtime.GOOS != "windows" || attempt == 40 {
+			return err
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
 }
 
 // writer streams a dataset to disk, so that the records of a large source are never all

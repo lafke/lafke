@@ -183,3 +183,38 @@ func TestAnInterruptedDownloadContinues(t *testing.T) {
 		t.Fatalf("%d %v %v", len(d.KEV), transport.ranges, err)
 	}
 }
+
+// A scan may read while an update replaces the copy. It gets one or the other.
+func TestAStoreIsReadableWhileItIsReplaced(t *testing.T) {
+	store := advisory.Store{Dir: t.TempDir()}
+	dataset := func(i int) advisory.Dataset {
+		return advisory.Dataset{ID: "kev", FetchedAt: time.Unix(int64(1000+i), 0), KEV: []string{"CVE-1"}}
+	}
+	if err := store.Save(dataset(0)); err != nil {
+		t.Fatal(err)
+	}
+	done := make(chan error)
+	go func() {
+		var err error
+		for i := 1; i <= 50 && err == nil; i++ {
+			err = store.Save(dataset(i))
+		}
+		done <- err
+	}()
+	for {
+		select {
+		case err := <-done:
+			if err != nil {
+				t.Fatal(err)
+			}
+			return
+		default:
+		}
+		// Falling two copies behind in one read is possible only with no pause at all.
+		if d, err := store.Load("kev"); err != nil && !errors.Is(err, advisory.ErrCorrupt) || err == nil && len(d.KEV) != 1 {
+			t.Errorf("%+v %v", d, err)
+			<-done
+			return
+		}
+	}
+}
