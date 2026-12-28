@@ -8,6 +8,13 @@
 //
 // The last form compares a lafke host report of this Debian system with an independent
 // reading of the Debian security tracker, ordering versions with dpkg.
+//
+// independent.json holds cases labelled from feeds lafke does not match against: the
+// Red Hat Security Data API (CC BY 4.0, Red Hat) and Ubuntu's CVE API (CC BY-SA 4.0,
+// Canonical). With -tracker, Debian cases are derived from it as well.
+//
+//	go run ./scripts/hosteval -independent scripts/hosteval/independent.json -db <dir> -tracker tracker.json
+//	go run ./scripts/hosteval -collect <file>    # collect anew
 package main
 
 import (
@@ -57,11 +64,19 @@ func main() {
 	db := flag.String("db", "", "match against this downloaded database instead of the cases' records")
 	report := flag.String("report", "", "a lafke host --format json report of this Debian system")
 	tracker := flag.String("tracker", "", "the Debian security tracker's JSON export")
+	out := flag.String("collect", "", "write independent cases to this file, from the vendors' APIs and -tracker")
+	cases := flag.String("independent", "", "measure these independent cases against -db")
+	verbose := flag.Bool("v", false, "list every independent case that differs")
 	flag.Parse()
 	var err error
-	if *report != "" || *tracker != "" {
+	switch {
+	case *out != "":
+		err = collect(*out)
+	case *cases != "":
+		err = independent(os.Stdout, *cases, *db, *tracker, *verbose)
+	case *report != "" || *tracker != "":
 		err = differential(os.Stdout, *report, *tracker)
-	} else {
+	default:
 		err = evaluate(os.Stdout, *db)
 	}
 	if err != nil {
