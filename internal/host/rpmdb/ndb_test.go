@@ -52,7 +52,7 @@ func readNDB(raw []byte) ([]rpmdb.Package, error) {
 }
 
 func ndbFixture() []byte {
-	return ndb(headerBlob(map[uint32]string{1000: "bash", 1001: "5.2.37", 1002: "160000.1.1", 1022: "x86_64", 1044: "bash-5.2.37-160000.1.1.src.rpm"}),
+	return ndb(headerBlob(map[uint32]string{1000: "bash", 1001: "5.2.37", 1002: "160000.1.1", 1014: "GPL-3.0-or-later", 1022: "x86_64", 1044: "bash-5.2.37-160000.1.1.src.rpm"}),
 		headerBlob(map[uint32]string{1000: "glibc", 1001: "2.40", 1002: "160000.7.1"}))
 }
 
@@ -61,7 +61,7 @@ func TestReadNDB(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 2 || got[0].Name != "bash" || got[0].Version != "5.2.37" || got[0].SourceRPM != "bash-5.2.37-160000.1.1.src.rpm" || got[1].Name != "glibc" {
+	if len(got) != 2 || got[0].Name != "bash" || got[0].Version != "5.2.37" || got[0].SourceRPM != "bash-5.2.37-160000.1.1.src.rpm" || got[1].Name != "glibc" || got[0].License != "GPL-3.0-or-later" {
 		t.Fatalf("%+v", got)
 	}
 }

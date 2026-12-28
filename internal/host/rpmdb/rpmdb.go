@@ -20,6 +20,7 @@ type Package struct {
 	Release string
 	Arch    string
 	Vendor  string
+	License string
 	// SourceRPM is the file name of the source package.
 	SourceRPM string
 	Files     []string
@@ -273,6 +274,7 @@ const (
 	tagRelease    = 1002
 	tagEpoch      = 1003
 	tagVendor     = 1011
+	tagLicense    = 1014
 	tagSourceRPM  = 1044
 	tagArch       = 1022
 	tagDirIndexes = 1116
@@ -345,6 +347,8 @@ func header(b []byte) (Package, error) {
 			p.Version = one()
 		case tagRelease:
 			p.Release = one()
+		case tagLicense:
+			p.License = one()
 		case tagVendor:
 			p.Vendor = one()
 		case tagSourceRPM:

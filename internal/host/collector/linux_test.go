@@ -122,9 +122,9 @@ Version: 5:29.1.0-1
 func TestApkPacmanAndRPM(t *testing.T) {
 	alpine := collector.Collect(context.Background(), rootfs(t, "linux", map[string]string{
 		"etc/os-release":       "ID=alpine\nVERSION_ID=3.20.3\n",
-		"lib/apk/db/installed": "P:libcrypto3\nV:3.3.2-r0\nA:x86_64\no:openssl\n\nP:busybox\nV:1.36.1-r29\no:busybox\n",
+		"lib/apk/db/installed": "P:libcrypto3\nV:3.3.2-r0\nA:x86_64\no:openssl\nL:Apache-2.0\n\nP:busybox\nV:1.36.1-r29\no:busybox\n",
 	}))
-	if c, ok := find(alpine, "libcrypto3", "3.3.2-r0"); !ok || c.Source != "openssl" || c.Ecosystem != "apk" {
+	if c, ok := find(alpine, "libcrypto3", "3.3.2-r0"); !ok || c.Source != "openssl" || c.Ecosystem != "apk" || c.License != "Apache-2.0" {
 		t.Fatalf("apk: %+v", alpine.Components)
 	}
 	arch := collector.Collect(context.Background(), rootfs(t, "linux", map[string]string{
@@ -136,7 +136,7 @@ func TestApkPacmanAndRPM(t *testing.T) {
 	}
 	env := rootfs(t, "linux", map[string]string{"etc/os-release": "ID=almalinux\nVERSION_ID=9.5\n", "var/lib/rpm/rpmdb.sqlite": ""})
 	env.Exec = func(context.Context, string, ...string) ([]byte, error) {
-		return []byte("openssl-libs\t1\t3.2.2-6.el9\tx86_64\tAlmaLinux\topenssl-3.2.2-6.el9.src.rpm\ngpg-pubkey\t(none)\t1-1\t(none)\t(none)\t(none)\nfoo\t(none)\t1.0-1\tx86_64\tAcme\t(none)\n"), nil
+		return []byte("openssl-libs\t1\t3.2.2-6.el9\tx86_64\tAlmaLinux\topenssl-3.2.2-6.el9.src.rpm\tApache-2.0\ngpg-pubkey\t(none)\t1-1\t(none)\t(none)\t(none)\t(none)\nfoo\t(none)\t1.0-1\tx86_64\tAcme\t(none)\t(none)\n"), nil
 	}
 	alma := collector.Collect(context.Background(), env)
 	if c, ok := find(alma, "openssl-libs", "1:3.2.2-6.el9"); !ok || c.Foreign || c.BuildSource != "openssl" {
