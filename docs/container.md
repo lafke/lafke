@@ -100,8 +100,17 @@ lafke container gcr.io/distroless/static-debian12 --scanner native --network all
 | Keyless requirements | a certificate chain to the Sigstore trusted root, a certificate timestamp and a transparency log entry |
 | Trusted root | `--trusted-root <file>`, or fetched from the public Sigstore instance through TUF |
 | Outcome | the `image-signature` check names the digest, method and signer. A missing signature and one that does not verify are both a critical `image:signature-unverified` finding, and the check says which. |
-| Attestations | the predicate types of bundles the same signer signed are listed. Their content is not evaluated, and `.att` tags are not read. |
+| Attestations | the predicate types of bundles the same signer signed for this digest are listed. Their content is not evaluated, and `.att` tags are not read. |
 
 Verification needs the registry, so it is not available with `--archive` or
 `--offline`. Without a digest in the reference, the tag may point to another image
 tomorrow: deploy the digest the report names. Notary signatures are not read.
+
+### Requiring attestations
+
+`--require-attestation slsa` (or `spdx`, `cyclonedx`, or a predicate type URL; repeatable)
+also requires an attestation of that kind, bound to the digest and signed by the signer
+the signature flags name. Without one the scan reports `image:attestation-missing` at
+critical severity, and says whether none is stored or a stored one did not verify. It is
+a check of presence and signer: the builder, source and materials inside the statement
+are not judged, so it is not a SLSA level verification.

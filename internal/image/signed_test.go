@@ -122,7 +122,7 @@ func TestSignatures(t *testing.T) {
 		if err != nil || got.Verified != tc.verified || got.Found != tc.found || got.Digest != signed || got.Verified == (got.Reason != "") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
-		if name == "attestation only" && len(got.Attestations) != 1 {
+		if name == "attestation only" && (len(got.Attestations) != 1 || len(got.Rejected) != 0) {
 			t.Errorf("%s: %q", name, got.Attestations)
 		}
 		img.Close()

@@ -34,6 +34,8 @@ type Verification struct {
 	Signer   string
 	// Attestations are the predicate types of the statements the same signer made.
 	Attestations []string
+	// Rejected are the predicate types of stored statements that did not verify.
+	Rejected []string
 	// Reason says why nothing was verified.
 	Reason string
 }
@@ -115,6 +117,9 @@ func (c Registry) Signatures(ctx context.Context, img *Image, signer signature.S
 			switch {
 			case err != nil:
 				rejected(err)
+				if !isSignature && predicate != "" && !slices.Contains(out.Rejected, predicate) {
+					out.Rejected = append(out.Rejected, predicate)
+				}
 			case isSignature:
 				out.Verified, out.Method, out.Signer = true, result.Method, result.Signer
 			case !slices.Contains(out.Attestations, predicate):
@@ -147,6 +152,7 @@ func (c Registry) Signatures(ctx context.Context, img *Image, signer signature.S
 		out.Verified, out.Method, out.Signer = true, result.Method, result.Signer
 	}
 	slices.Sort(out.Attestations)
+	slices.Sort(out.Rejected)
 	switch {
 	case out.Verified:
 	case out.Found == 0:

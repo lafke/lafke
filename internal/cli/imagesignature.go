@@ -15,21 +15,40 @@ import (
 )
 
 // signatureInput is who must have signed a registry image.
-type signatureInput struct{ key, identity, issuer, root string }
+type signatureInput struct {
+	key, identity, issuer, root string
+	attestations                []string
+}
+
+// attestationTypes are the short names --require-attestation accepts, each met by any
+// of its predicate types.
+var attestationTypes = map[string][]string{
+	"slsa":      {"https://slsa.dev/provenance/v1", "https://slsa.dev/provenance/v0.2"},
+	"spdx":      {"https://spdx.dev/Document"},
+	"cyclonedx": {"https://cyclonedx.org/bom"},
+}
 
 func (s *signatureInput) flags(cmd *cobra.Command) {
 	cmd.Flags().StringVar(&s.key, "signature-key", "", "require a cosign signature by this PEM public key")
 	cmd.Flags().StringVar(&s.identity, "signature-identity", "", "require a keyless signature by this certificate identity")
 	cmd.Flags().StringVar(&s.issuer, "signature-issuer", "", "the OIDC issuer of --signature-identity")
 	cmd.Flags().StringVar(&s.root, "trusted-root", "", "Sigstore trusted root file for keyless signatures (default: fetched through TUF)")
+	cmd.Flags().StringArrayVar(&s.attestations, "require-attestation", nil, "also require an attestation by the same signer: slsa, spdx, cyclonedx or a predicate type (repeatable)")
 }
 
-func (s signatureInput) given() bool { return s != signatureInput{} }
+func (s signatureInput) given() bool {
+	return s.key != "" || s.identity != "" || s.issuer != "" || s.root != "" || len(s.attestations) > 0
+}
 
 // check validates the flags before anything is downloaded.
 func (s signatureInput) check(archive bool) (signature.Signer, error) {
 	var signer signature.Signer
 	keyless := s.identity != "" || s.issuer != ""
+	for _, want := range s.attestations {
+		if attestationTypes[want] == nil && !strings.HasPrefix(want, "https://") {
+			return signer, fmt.Errorf("--require-attestation %q: use slsa, spdx, cyclonedx or a predicate type URL", want)
+		}
+	}
 	switch {
 	case archive:
 		return signer, errors.New("image signatures are read from the registry; they cannot be verified for --archive")
@@ -70,7 +89,37 @@ func (s signatureInput) verifyImage(ctx context.Context, registry image.Registry
 		})
 	}
 	report.Scan.Checks = append(report.Scan.Checks, check)
+	s.requireAttestations(v, "image:"+img.Reference, report)
 	report.Scan.Status = finding.ScanStatus(report.Scan.Checks)
 	report.Findings = finding.New(report.Tool, report.Findings).Findings
 	return nil
+}
+
+// requireAttestations tells a statement that is absent from one that is stored and did
+// not verify. What a verified statement says is not evaluated.
+func (s signatureInput) requireAttestations(v image.Verification, subject string, report *finding.Report) {
+	for _, want := range s.attestations {
+		types := attestationTypes[want]
+		if types == nil {
+			types = []string{want}
+		}
+		stored := func(list []string) bool {
+			return slices.ContainsFunc(types, func(t string) bool { return slices.Contains(list, t) })
+		}
+		check := finding.Check{Name: "image-attestation:" + want, Status: inventory.StatusComplete,
+			Detail: v.Digest + " has a verified attestation by the required signer"}
+		if !stored(v.Attestations) {
+			check.Status = inventory.StatusFailed
+			check.Detail = v.Digest + " has no such attestation stored with it"
+			if stored(v.Rejected) {
+				check.Detail = v.Digest + " has such an attestation, but none that verifies for the required signer"
+			}
+			report.Findings = append(slices.Clone(report.Findings), finding.Finding{
+				ID: "image:attestation-missing", Severity: finding.SeverityCritical, Subject: subject,
+				Title: "Required attestation was not verified: " + want, Detail: check.Detail,
+				Remediation: "Do not deploy this digest until the expected signer attests it.",
+			})
+		}
+		report.Scan.Checks = append(report.Scan.Checks, check)
+	}
 }
