@@ -12,7 +12,8 @@ never uploaded.
   or Markdown.
 - **Host**: `host` checks this machine's installed software and security settings.
 - **Artifacts**: `artifact` scans built binaries and packages for vulnerable dependencies.
-- **Containers**: `container` and `rootfs` scan images and root file systems.
+- **Containers**: `container` and `rootfs` scan images and root file systems;
+  `container` can require a cosign signature.
 
 ## Install
 
@@ -72,7 +73,9 @@ lafke host snapshot > a.json   # later: lafke host diff a.json
 lafke remediate report.json    # plan updates from a host or artifact report
 ```
 
-Run `lafke --help` for all commands, and `--offline` to skip remote lookups.
+Run `lafke --help` for all commands, and `--offline` to skip remote lookups. A report
+without findings does not show that there is no vulnerability: read what it says it
+could not check.
 Exit code 0 means success, 1 a trust violation or finding, 2 an operational error.
 [`examples/`](examples/) walks the lock, update and verify loop for each package manager.
 

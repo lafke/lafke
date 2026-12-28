@@ -264,7 +264,9 @@ CVE-2026-5713 on Python 3.12 is one such record: Debian lists only Python 3.14, 
 Hat lists 3.9 to 3.12 as deferred.
 
 For rpm systems, unfixed lists name other packages than errata do. An erratum whose fix is
-installed settles its CVE. Kernel entries apply to the running kernel only.
+installed settles its CVE. Red Hat fixes each minor release separately, so a build of
+`el9_7` that has the `el9_7` fix is not reported for being older than the `el9_8` one.
+Kernel entries apply to the running kernel only.
 
 ### Developer tools and runtimes
 
@@ -344,55 +346,105 @@ security release that fixes no CVE is not in this data.
 ## Accuracy
 
 `scripts/hosteval` holds labelled cases, each with the vendor page it was written
-from, and a comparison with the Debian security tracker:
+from, independent cases labelled from feeds lafke does not match against, and a
+comparison with the Debian security tracker:
 
 ```sh
+db="${XDG_CACHE_HOME:-$HOME/.cache}/lafke/host-db"
 go run ./scripts/hosteval
-go run ./scripts/hosteval -db "${XDG_CACHE_HOME:-$HOME/.cache}/lafke/host-db"
-lafke host --vulnerabilities --format json --no-fail --output host.json
+go run ./scripts/hosteval -db "$db"
 curl -o tracker.json https://security-tracker.debian.org/tracker/data/json
+go run ./scripts/hosteval -independent scripts/hosteval/independent.json -db "$db" -tracker tracker.json
+lafke host --vulnerabilities --format json --no-fail --output host.json
 go run ./scripts/hosteval -report host.json -tracker tracker.json
 ```
 
-Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs:
+Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs.
 
-| Measurement | Result |
+| Cases | Result |
 |---|---|
-| Cases against their own records | 75 cases: TP 30, FP 0, TN 39, FN 0, unknown 6, of which 2 are Arch cases that are no longer covered |
-| Cases against downloaded data | 74 measured (1 skipped): TP 30, FP 0, TN 39, FN 0, unknown 5 |
-| Debian tracker comparison, kernel excluded | 14468 pairs: TP 828, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; all 10 false positives are entries the tracker marks undetermined. |
-| Vulnerability scan of the host, 599 components | 3.3 s wall time, 142 MiB peak |
-| Scan of a RHEL 9 file system (largest dataset) | 1.8 s wall time, 652 MiB peak |
+| 75 cases against their own records | TP 30, FP 0, TN 39, FN 0, unknown 6, of which 2 are Arch cases that are no longer covered |
+| 74 of them against downloaded data | TP 30, FP 0, TN 39, FN 0, unknown 5 |
 
-These numbers show that the matching agrees with the vendor data on these inputs. They
-do not measure how complete the vendor data is. The cases cover Debian, Ubuntu, Alpine,
-AlmaLinux, RHEL, openSUSE Leap, Arch, Windows, macOS, Go, Node.js and the language
-ecosystems, with a few versions each. Rocky Linux and the npm-based tools are not in
-them. Nothing was measured on a real macOS or Windows machine.
+Independent cases take twenty source packages and up to eight CVEs of each, chosen by
+position in the sorted list and not by what lafke answers. A fixed version yields two
+cases: that version, and one that sorts just before it.
+
+| Area | Cases | TP | FP | TN | FN | Precision | Recall |
+|---|---|---|---|---|---|---|---|
+| RHEL 9, fixed (Red Hat Security Data API) | 100 | 50 | 0 | 50 | 0 | 1.000 | 1.000 |
+| RHEL 9, unfixed (the same) | 39 | 19 | 0 | 20 | 0 | 1.000 | 1.000 |
+| Ubuntu 24.04, fixed (Ubuntu CVE API) | 98 | 47 | 0 | 49 | 2 | 1.000 | 0.959 |
+| Ubuntu 24.04, unfixed (the same) | 22 | 2 | 0 | 20 | 0 | 1.000 | 1.000 |
+| Debian 12 and 13, fixed (security tracker) | 228 | 114 | 0 | 114 | 0 | 1.000 | 1.000 |
+| Debian 12 and 13, unfixed (the same) | 134 | 88 | 0 | 46 | 0 | 1.000 | 1.000 |
+
+- The first run had 5 false positives on RHEL: a build with the fix of its own minor
+  release was compared with the fix of a later one. That was fixed, so the RHEL fixed
+  row is no longer a test lafke had not seen.
+- Both Ubuntu misses install a version older than the release shipped with, which the
+  OSV export does not list.
+- Two further cases are CVEs Debian marks undetermined; lafke reported both as open.
+- The RHEL and Ubuntu feeds are the vendor's own, as is the data lafke reads; they are
+  separate publications, not separate judgments.
+
+The Debian tracker comparison of this system's packages, kernel excluded, covers 14468
+pairs: TP 828, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; all 10
+false positives are entries the tracker marks undetermined.
+
+These numbers show agreement with vendor data on these inputs. They do not measure how
+complete that data is. There are no independent cases for Alpine, AlmaLinux, Rocky,
+openSUSE, Windows, macOS or the language ecosystems, and nothing was measured on a
+real macOS or Windows machine.
+
+### Time and memory
+
+Seven runs each; median, with minimum and maximum.
+
+| Measurement | Wall time | Peak resident memory |
+|---|---|---|
+| `lafke host`, 599 components | 1.2 s (1.2 to 2.9, the first run cold) | 62 to 65 MiB for lafke itself; 143 MiB for the largest program it runs |
+| `lafke rootfs`, a small RHEL 9 tree (61 components, the RHEL data) | 1.0 s (1.0 to 1.0) | 36 MiB |
+| `lafke container`, `redhat/ubi9` from the registry (one run) | 5.8 s | 194 MiB |
+
+`lafke host db update` needs more: the Ubuntu export is about 1 GB, and updating the
+data of two Ubuntu releases took 3.4 minutes with a peak of 1063 MiB.
 
 ### Compared with other scanners
 
-Measured on 2026-12-28 on the same container, with Trivy 0.77.0, Grype 0.124.0,
-OSV-Scanner 2.8.1 and govulncheck 1.11.0. The counts are distinct CVE IDs. They show
-agreement between tools, not correctness: no tool was treated as the truth.
+Measured on 2026-12-28 with Trivy 0.77.0 (database of 2026-12-27 19:05 UTC), Grype
+0.124.0 (2026-12-27 06:18 UTC) and lafke data downloaded on 2026-12-28, each image
+pinned by digest, `linux/amd64`. The counts are distinct CVE IDs. They show agreement
+between tools, not correctness. "Possible" is what lafke reports at severity info as
+under investigation or potentially affected.
 
-Images, `linux/amd64`:
+| Image | Digest | lafke | lafke possible | Trivy | Grype |
+|---|---|---|---|---|---|
+| `debian:12` | `b67460dbc208` | 109 | 0 | 108 | 107 |
+| `debian:13` | `db311a288aef` | 119 | 0 | 118 | 118 |
+| `ubuntu:24.04` | `541f4bc68ba6` | 44 | 0 | 35 | 42 |
+| `alpine:3.20` | `d9e853e87e55` | 1 | 0 | 1 | 3 |
+| `almalinux:9` | `02df05719ef2` | 89 | 394 | 80 | 467 |
+| `rockylinux:9` | `033038638088` | 68 | 6 | 69 | 453 |
+| `redhat/ubi9` | `2d21cd0f4df6` | 379 | 8 | 387 | 379 |
+| `python:3.12-slim` | `df5f432edede` | 140 | 1 | 124 | 139 |
+| `node:20-alpine` | `fb4cd12c85ee` | 105 | 0 | 105 | 166 |
 
-| Image | lafke | Trivy | Grype |
-|---|---|---|---|
-| `debian:12` | 123 | 122 | 107 |
-| `alpine:3.20` | 1 | 1 | 3 |
-| `almalinux:9` | 89 | 80 | 467 |
-| `python:3.12-slim` | 155 | 138 | 139 |
-| `node:20-alpine` | 105 | 105 | 166 |
+| Difference | Cause |
+|---|---|
+| `almalinux:9`, 387 only in Grype | 385 are in lafke as possible: Red Hat lists them unfixed, and AlmaLinux publishes no statement. 2 are absent. |
+| `almalinux:9`, 9 only in lafke | `curl-minimal` fixes in an AlmaLinux advisory (ALSA-2026:100686) |
+| `rockylinux:9`, 385 only in Grype | unfixed by Red Hat's data, which lafke does not apply to Rocky Linux |
+| `rockylinux:9`, 1 only in Trivy | a fix in Rocky's update metadata (CVE-2026-152923) that the OSV export lacks |
+| `redhat/ubi9`, 8 only in Trivy | lafke lists them as under investigation |
+| `debian`, `python`, 1 only in lafke | CVE-2025-8941, undetermined in Debian's tracker: a lafke false positive |
+| `ubuntu:24.04`, 1 only in Trivy, 2 only in lafke | a fix in a pocket the OSV export lacks; two entries OSV lists as open |
+| `node:20-alpine`, 61 only in Grype | Node.js 20 after its end of support, not analyzed individually |
 
-No ID that both Trivy and Grype reported was missing from lafke. Most of what only
-Grype reported is unfixed vulnerabilities on AlmaLinux, whose feed lists fixes only,
-and Node.js 20 after its end of support. One lafke result on `python:3.12-slim`
-(CVE-2026-5713) is probably a false positive: its CVE record gives a range that
-includes 3.12, while its description names 3.14 and later.
+CVE-2026-5713 on `python:3.12-slim`, whose CVE record gives a range that its own
+description contradicts, is now reported as undetermined rather than affected.
 
-Built files:
+Built files, compared with OSV-Scanner 2.8.1 as well:
 
 | File | lafke | Trivy | Grype | OSV-Scanner |
 |---|---|---|---|---|
