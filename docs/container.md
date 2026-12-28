@@ -58,9 +58,8 @@ visible to the running container, but anyone who has the image can read it.
 - A report with no findings does not show that the image has no vulnerabilities.
   Read the scan's status, checks and each data source's coverage.
 - Unfixed vulnerabilities are covered as far as each source publishes them
-  ([host scanning](host.md#what-a-finding-claims)): Alpine and openSUSE not at all,
-  RHEL, AlmaLinux and Rocky only for releases 8 and 9, and for Rocky only the CVEs
-  it lists as under investigation.
+  ([host scanning](host.md#what-a-finding-claims)): Alpine not at all, and for Rocky
+  only the CVEs it lists as under investigation.
 - The kernel is the container host's and is not judged.
 - Software copied into an image without package metadata, such as a compiled C
   library, is not detected.

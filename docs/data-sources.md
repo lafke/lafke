@@ -32,6 +32,8 @@ its data.
 | Red Hat OVAL, including unpatched | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Red Hat advisories, from OSV | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | openSUSE advisories, from OSV | SUSE | Allowed | CC BY 4.0 | [OSV data sources](https://google.github.io/osv.dev/data/) |
+| SUSE OVAL, affected without a fix | SUSE | Allowed | CC BY 4.0 | [SUSE security data](https://www.suse.com/support/security/csaf/), [considerations](https://www.suse.com/blog/suse-security-data-considerations/) |
+| Red Hat CSAF VEX, release 10 and later | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Arch security tracker | Arch Linux | **Held** | None stated | [security.archlinux.org](https://security.archlinux.org/), [terms](https://terms.archlinux.org/) |
 | MSRC CVRF API | Microsoft | Conditional | No data license; [Microsoft APIs Terms of Use](https://learn.microsoft.com/en-us/legal/microsoft-apis/terms-of-use) | Same |
 | CVE List V5 | CVE Program | Allowed | CVE terms of use | [cve.org](https://www.cve.org/legal/termsofuse) |
@@ -75,9 +77,9 @@ Open questions:
 | System | What is missing | Why |
 |---|---|---|
 | Alpine | Everything without a fix | The [Alpine Security Tracker](https://security.alpinelinux.org/) serves JSON-LD that would support matching by CPE, and states no license for its data. It is held. |
-| RHEL and AlmaLinux 10 and later | Everything without a fix | Red Hat publishes no OVAL for release 10. Its CSAF VEX archive is zstd compressed, which the Go standard library cannot read. |
+| Fedora | Everything | No terms for the update data were found. Packages are listed and not checked. |
 | Rocky Linux | Confirmed unfixed | The tracker lists under investigation and not shipped. Not shipped is not read: it does not mean unaffected. |
-| openSUSE | Everything without a fix | The source used lists fixes only. |
+| SUSE Linux Enterprise | Everything | Not implemented. |
 
 ## What the choice of source costs
 

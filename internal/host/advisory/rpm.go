@@ -204,6 +204,12 @@ func readOVAL(r io.Reader) ([]Record, error) {
 func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major string) {
 	const fixedOnly = "vulnerabilities with no fix are unknown"
 	switch distro {
+	case "opensuse":
+		if err := f.suseUnfixed(ctx, d, major); err != nil {
+			d.Gaps = append(d.Gaps, "SUSE's list of unfixed vulnerabilities could not be read, so "+fixedOnly)
+			return
+		}
+		d.Window = "errata, and what SUSE lists as affected with no released fix"
 	case "rocky":
 		if err := f.rockyInvestigating(ctx, d, major); err != nil {
 			d.Gaps = append(d.Gaps, "Rocky Linux's list of CVEs under investigation could not be read, so "+fixedOnly)

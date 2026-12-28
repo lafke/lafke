@@ -153,7 +153,7 @@ func (f *Fetcher) Fetch(ctx context.Context, id string, wanted map[string]bool) 
 		return Dataset{}, fmt.Errorf("%s: the source returned no usable data; its format may have changed", id)
 	}
 	// Errata must be present first: an unfixed list alone would read every fix as absent.
-	if kind == "rocky" || kind == "rhel" || kind == "almalinux" {
+	if kind == "rocky" || kind == "rhel" || kind == "almalinux" || kind == "opensuse" {
 		f.unfixedRPM(ctx, &d, kind, arg)
 	}
 	d.Gaps = append(d.Gaps, f.stale...)
