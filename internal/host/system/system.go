@@ -138,6 +138,19 @@ func (e Env) Run(ctx context.Context, name string, args ...string) ([]byte, erro
 	return e.Exec(ctx, name, args...)
 }
 
+// PowerShell runs a script with Windows PowerShell, loading the named modules from the
+// directory Windows ships them in. Module auto-loading would otherwise read every module
+// on PSModulePath the first time a command is missing, which takes longer than a
+// command may run on a machine with many of them, and could run a module another
+// program or user put there.
+func (e Env) PowerShell(ctx context.Context, script string, modules ...string) ([]byte, error) {
+	setup := "$env:PSModulePath=\"$PSHOME\\Modules\"\n"
+	for _, m := range modules {
+		setup += "Import-Module \"$PSHOME\\Modules\\" + m + "\" -ErrorAction SilentlyContinue\n"
+	}
+	return e.Run(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", setup+script)
+}
+
 // Real maps a path on the inspected host to the path to open.
 func (e Env) Real(path string) string {
 	if e.Root == "" {

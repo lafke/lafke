@@ -107,7 +107,8 @@ $nla=(Get-ItemProperty 'HKLM:\SYSTEM\CurrentControlSet\Control\Terminal Server\W
 @{firewall=$f;bitlocker=$(if($null -eq $b){$null}else{[string]$b});noAutoUpdate=$au;uac=$uac;denyRdp=$ts;nla=$nla} | ConvertTo-Json -Depth 3 -Compress`
 
 func (c *checker) windows(ctx context.Context) {
-	out, err := c.env.Run(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", windowsScript)
+	out, err := c.env.PowerShell(ctx, windowsScript,
+		"Microsoft.PowerShell.Utility", "Microsoft.PowerShell.Management", "NetSecurity", "BitLocker")
 	var v struct {
 		Firewall []struct {
 			Name    string `json:"name"`

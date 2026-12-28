@@ -28,7 +28,7 @@ programs=@($p | Where-Object {$_.DisplayName} | ForEach-Object {@{name=$_.Displa
 
 func collectWindows(ctx context.Context, env system.Env, inv *inventory.Inventory) {
 	inv.OS.ID = "windows"
-	out, err := env.Run(ctx, "powershell.exe", "-NoProfile", "-NonInteractive", "-Command", windowsScript)
+	out, err := env.PowerShell(ctx, windowsScript, "Microsoft.PowerShell.Utility", "Microsoft.PowerShell.Management")
 	var doc struct {
 		OS struct {
 			Product string `json:"product"`
