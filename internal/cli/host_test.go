@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/lafke/lafke/internal/cli"
+	"github.com/lafke/lafke/internal/engine/enginetest"
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/host/advisory"
 	"github.com/lafke/lafke/internal/host/drift"
@@ -165,6 +166,7 @@ func TestHostDB(t *testing.T) {
 }
 
 func TestSecurityScansHostOnlyWhenAsked(t *testing.T) {
+	enginetest.Require(t)
 	saveAdvisories(t, fakeHost(t))
 	dir := t.TempDir()
 	plain := runCLI(t, "security", dir, "--offline", "--no-fail", "--format", "json")
