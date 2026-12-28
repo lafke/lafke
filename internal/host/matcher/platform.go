@@ -114,6 +114,7 @@ func (m *matcher) endOfLife() {
 			if c.EOL > "1970-01-01" {
 				detail += " on " + c.EOL
 			}
+			detail += "; later advisories may not assess it, so finding none is not a sign of safety"
 			m.out.Findings = append(m.out.Findings, finding.Finding{
 				ID: "host:end-of-life", Severity: severity, Title: "Software is past its end of support",
 				Detail: detail, Subject: subject, Remediation: "Upgrade to a supported release.",

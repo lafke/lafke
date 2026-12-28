@@ -71,7 +71,7 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	d, err := m.load(id)
 	if err != nil {
 		m.loaded[id] = nil
-		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update"
+		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update --source "+id
 		if advisory.Large(id) {
 			detail = "not downloaded; it is large and optional: lafke host db update --source " + id
 		}
