@@ -3,12 +3,13 @@ package matcher
 import (
 	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 )
 
-// Version tokens of Maven and RubyGems: runs of digits or of letters. A hyphen or a
-// change from one kind to the other starts a Maven sub-version.
-var versionToken = regexp.MustCompile(`\d+|[a-z]+|[.\-_]`)
+// Version tokens of Maven: runs of digits or of other characters, an underscore among
+// them. A hyphen or a change from one kind to the other starts a sub-version.
+var versionToken = regexp.MustCompile(`\d+|[a-z_]+|[.\-]`)
 
 type token struct {
 	number bool
@@ -24,7 +25,7 @@ func tokens(v string) ([]token, bool) {
 	for _, t := range versionToken.FindAllString(v, -1) {
 		n += len(t)
 		switch t {
-		case ".", "_":
+		case ".":
 			sub = false
 		case "-":
 			sub = true
@@ -40,7 +41,10 @@ func tokens(v string) ([]token, bool) {
 	return out, n == len(v) && len(out) > 0 && out[0].number
 }
 
-// mavenQualifier orders the well-known qualifiers around the release itself, at 5.
+// releaseRank is where a version without a qualifier stands among the qualifiers.
+const releaseRank = 6
+
+// mavenQualifier orders the well-known qualifiers around the release itself.
 func mavenQualifier(t token, followedByNumber bool) int {
 	s := t.text
 	if followedByNumber {
@@ -53,14 +57,11 @@ func mavenQualifier(t token, followedByNumber bool) int {
 			s = "milestone"
 		}
 	}
-	if rank, ok := map[string]int{"alpha": 1, "beta": 2, "milestone": 3, "rc": 4, "cr": 4, "snapshot": 4,
-		"ga": 5, "final": 5, "release": 5, "sp": 6}[s]; ok {
-		if s == "snapshot" {
-			return 4
-		}
+	if rank, ok := map[string]int{"alpha": 1, "beta": 2, "milestone": 3, "rc": 4, "cr": 4, "snapshot": 5,
+		"ga": releaseRank, "final": releaseRank, "release": releaseRank, "sp": 7}[s]; ok {
 		return rank
 	}
-	return 7
+	return 8
 }
 
 // compareMaven follows the ordering of Maven's ComparableVersion for the forms
@@ -75,7 +76,7 @@ func compareMaven(a, b string) (int, bool) {
 	trim := func(in []token) []token {
 		var out []token
 		null := func(t token) bool {
-			return t.number && compareNumbers(t.text, "0") == 0 || !t.number && mavenQualifier(t, false) == 5
+			return t.number && compareNumbers(t.text, "0") == 0 || !t.number && mavenQualifier(t, false) == releaseRank
 		}
 		for i := len(in) - 1; i >= 0; i-- {
 			if null(in[i]) && (len(out) == 0 || out[0].sub) {
@@ -107,15 +108,15 @@ func compareMaven(a, b string) (int, bool) {
 		var c int
 		switch {
 		case rx == -1 && ry == 0:
-			c = cmp.Compare(5, qualifier(y, i))
+			c = cmp.Compare(releaseRank, qualifier(y, i))
 		case ry == -1 && rx == 0:
-			c = cmp.Compare(qualifier(x, i), 5)
+			c = cmp.Compare(qualifier(x, i), releaseRank)
 		case rx != ry:
 			c = cmp.Compare(rx, ry)
 		case rx == 0:
 			p, q := qualifier(x, i), qualifier(y, i)
 			c = cmp.Compare(p, q)
-			if c == 0 && p == 7 {
+			if c == 0 && p == 8 {
 				c = strings.Compare(x[i].text, y[i].text)
 			}
 		default:
@@ -128,15 +129,41 @@ func compareMaven(a, b string) (int, bool) {
 	return 0, true
 }
 
+var (
+	gemVersion = regexp.MustCompile(`^[0-9]+(\.[0-9a-zA-Z]+)*(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$`)
+	gemSegment = regexp.MustCompile(`[0-9]+|[a-zA-Z]+`)
+)
+
+// gemSegments is Gem::Version's canonical form: a hyphen reads as ".pre.", and the
+// zeros that end the release and the pre-release are dropped.
+func gemSegments(v string) ([]string, bool) {
+	v = strings.TrimSpace(v)
+	if !gemVersion.MatchString(v) {
+		return nil, false
+	}
+	all := gemSegment.FindAllString(strings.ReplaceAll(v, "-", ".pre."), -1)
+	word := slices.IndexFunc(all, func(s string) bool { return !isDigit(s[0]) })
+	if word < 0 {
+		word = len(all)
+	}
+	trim := func(s []string) []string {
+		for len(s) > 0 && isDigit(s[len(s)-1][0]) && compareNumbers(s[len(s)-1], "0") == 0 {
+			s = s[:len(s)-1]
+		}
+		return s
+	}
+	return slices.Concat(trim(all[:word]), trim(all[word:])), true
+}
+
 // compareGem follows Gem::Version: letters mark a pre-release and sort before numbers.
 func compareGem(a, b string) (int, bool) {
-	x, okx := tokens(a)
-	y, oky := tokens(b)
+	x, okx := gemSegments(a)
+	y, oky := gemSegments(b)
 	if !okx || !oky {
 		return 0, false
 	}
 	for i := range max(len(x), len(y)) {
-		p, q := token{number: true, text: "0"}, token{number: true, text: "0"}
+		p, q := "0", "0"
 		if i < len(x) {
 			p = x[i]
 		}
@@ -144,15 +171,15 @@ func compareGem(a, b string) (int, bool) {
 			q = y[i]
 		}
 		var c int
-		switch {
-		case p.number && q.number:
-			c = compareNumbers(p.text, q.text)
-		case p.number:
+		switch pn, qn := isDigit(p[0]), isDigit(q[0]); {
+		case pn && qn:
+			c = compareNumbers(p, q)
+		case pn:
 			c = 1
-		case q.number:
+		case qn:
 			c = -1
 		default:
-			c = strings.Compare(p.text, q.text)
+			c = strings.Compare(p, q)
 		}
 		if c != 0 {
 			return c, true

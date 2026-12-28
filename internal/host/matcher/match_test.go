@@ -483,6 +483,24 @@ func TestRPMSourceBuildFix(t *testing.T) {
 	}
 }
 
+// apk orders two builds of one release by their commit hashes as text, which says
+// nothing about which holds a fix.
+func TestAPKCommitHashesDecideNothing(t *testing.T) {
+	data := loader(nil, set("alpine:v3.20", advisory.Record{Package: "curl", ID: "CVE-1", Status: advisory.Fixed, Fixed: "8.0_git2~9f00-r0"}))
+	for version, want := range map[string]struct{ findings, unchecked int }{
+		"8.0_git2~1a2b-r0": {0, 1},
+		"8.0_git2~9f00-r0": {0, 0},
+		"8.0_git1~ffff-r0": {1, 0},
+	} {
+		inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "alpine", Version: "3.20.3"},
+			Components: []inventory.Component{{Kind: inventory.KindPackage, Ecosystem: "apk", Name: "curl", Version: version, Evidence: "apk"}}}
+		r := matcher.Match(inv, data, now)
+		if got := checkStatus(r, "vulnerabilities:unmatched"); len(r.Findings) != want.findings || len(got) != want.unchecked {
+			t.Errorf("%s: %+v %v", version, r.Findings, got)
+		}
+	}
+}
+
 func TestBackportsBuildIsNotCalledClean(t *testing.T) {
 	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("curl", "8.20.0-1~bpo13+1", "curl")}}
 	r := matcher.Match(inv, loader(nil, set("debian:trixie",

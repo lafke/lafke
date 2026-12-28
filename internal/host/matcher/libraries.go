@@ -11,7 +11,7 @@ import (
 
 // libraryOrder names how each ecosystem orders versions.
 var libraryOrder = map[string]string{
-	"npm": "tool", "golang": "tool", "cargo": "tool", "nuget": "tool", "composer": "tool",
+	"npm": "tool", "golang": "tool", "cargo": "tool", "nuget": "nuget", "composer": "tool",
 	"pypi": "pypi", "maven": "maven", "gem": "gem",
 }
 

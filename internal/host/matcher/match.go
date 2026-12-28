@@ -251,6 +251,10 @@ func applies(t target, r advisory.Record) (affected, ok bool) {
 	if otherStream(t, r) {
 		return false, true
 	}
+	if unordered(t.ecosystem, t.version, r.Introduced) || unordered(t.ecosystem, t.version, r.Fixed) ||
+		unordered(t.ecosystem, t.version, r.LastAffected) {
+		return false, false
+	}
 	if r.Introduced != "" {
 		c, ok := Compare(t.ecosystem, t.version, r.Introduced)
 		if !ok {

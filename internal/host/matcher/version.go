@@ -26,6 +26,9 @@ func Compare(ecosystem, a, b string) (order int, ok bool) {
 		return compareMaven(a, b)
 	case "gem":
 		return compareGem(a, b)
+	case "nuget":
+		// NuGet ignores the case of a pre-release label.
+		return compareSemver(strings.ToLower(a), strings.ToLower(b))
 	case "pypi":
 		return comparePEP440(a, b)
 	case "openssl":
@@ -68,6 +71,9 @@ func compareDeb(a, b string) (int, bool) {
 	ea, va, oka := splitEpoch(a)
 	eb, vb, okb := splitEpoch(b)
 	if !oka || !okb || va == "" || vb == "" || !isDigit(va[0]) || !isDigit(vb[0]) || strings.ContainsAny(va+vb, " \t") {
+		return 0, false
+	}
+	if strings.HasSuffix(va, "-") || strings.HasSuffix(vb, "-") {
 		return 0, false
 	}
 	if c := compareNumbers(ea, eb); c != 0 {
@@ -262,7 +268,20 @@ func compareAPK(a, b string) (int, bool) {
 		}
 	}
 	// The commit hash a build names comes after its suffixes and before the revision.
-	return cmp.Or(strings.Compare(x[4], y[4]), compareNumbers(x[5], y[5])), true
+	// No revision is older than -r0.
+	revision := func(r string) int { return min(len(r), 1) }
+	return cmp.Or(strings.Compare(x[4], y[4]), cmp.Compare(revision(x[5]), revision(y[5])), compareNumbers(x[5], y[5])), true
+}
+
+// unordered reports two versions that their ecosystem orders only by something that
+// says nothing about which was built first: apk compares the commit hashes of builds
+// of one release as text. Nothing about a fix follows from that.
+func unordered(ecosystem, a, b string) bool {
+	if ecosystem != "apk" {
+		return false
+	}
+	x, y := apkVersion.FindStringSubmatch(a), apkVersion.FindStringSubmatch(b)
+	return x != nil && y != nil && x[4] != "" && y[4] != "" && x[4] != y[4] && x[1] == y[1] && x[2] == y[2] && x[3] == y[3]
 }
 
 // compareSemver orders dotted numbers of any length with a semantic-versioning
