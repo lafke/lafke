@@ -15,7 +15,7 @@ import (
 var now = time.Date(2026, 12, 28, 0, 0, 0, 0, time.UTC)
 
 func loader(err map[string]error, sets ...advisory.Dataset) matcher.Loader {
-	return func(id string) (advisory.Dataset, error) {
+	return func(id string, _ func(string) bool) (advisory.Dataset, error) {
 		if e := err[id]; e != nil {
 			return advisory.Dataset{}, e
 		}

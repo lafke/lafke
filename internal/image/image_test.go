@@ -161,7 +161,9 @@ func scanSecrets(names []string, contents [][]byte) [][]finding.Finding {
 
 func options() image.Options {
 	return image.Options{Now: time.Now().UTC(), Secrets: scanSecrets,
-		Load: func(string) (advisory.Dataset, error) { return advisory.Dataset{}, advisory.ErrMissing }}
+		Load: func(string, func(string) bool) (advisory.Dataset, error) {
+			return advisory.Dataset{}, advisory.ErrMissing
+		}}
 }
 
 // summary lists the components and the findings other than the data that is missing.

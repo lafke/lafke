@@ -57,7 +57,7 @@ func Inspect(ctx context.Context, o Options) (finding.Report, inventory.Inventor
 	data := []finding.DataSource{}
 	if o.Vulnerabilities {
 		progress.Report(ctx, "host: matching advisories")
-		r := matcher.Match(inv, o.Store.Load, o.Now)
+		r := matcher.Match(inv, o.Store.LoadPackages, o.Now)
 		findings, checks = r.Findings, append(checks, r.Checks...)
 		data = append(data, r.Data...)
 	}

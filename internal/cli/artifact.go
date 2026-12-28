@@ -84,7 +84,7 @@ func runFileScan(cmd *cobra.Command, opts *options, failOn string, statements ve
 	if err != nil {
 		return opErr(err)
 	}
-	report, inv, err := scan(store.Load, time.Now().UTC())
+	report, inv, err := scan(store.LoadPackages, time.Now().UTC())
 	if err != nil {
 		return opErr(err)
 	}

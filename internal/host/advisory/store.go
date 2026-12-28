@@ -58,8 +58,14 @@ func (s Store) Save(d Dataset) error {
 	return os.Rename(tmp.Name(), s.path(d.ID))
 }
 
-// Load reads a dataset. The gzip checksum catches truncation and bit rot.
-func (s Store) Load(id string) (Dataset, error) {
+// Load reads a dataset.
+func (s Store) Load(id string) (Dataset, error) { return s.LoadPackages(id, nil) }
+
+// LoadPackages reads a dataset, keeping the records of the packages keep accepts, or
+// every record when keep is nil. A distribution's records are far larger than what one
+// system needs, so they are filtered as they are read. The whole file is still read,
+// and the gzip checksum catches truncation and bit rot.
+func (s Store) LoadPackages(id string, keep func(pkg string) bool) (Dataset, error) {
 	var d Dataset
 	f, err := os.Open(s.path(id))
 	if errors.Is(err, fs.ErrNotExist) {
@@ -73,14 +79,73 @@ func (s Store) Load(id string) (Dataset, error) {
 	if err != nil {
 		return d, fmt.Errorf("%s: %w", id, ErrCorrupt)
 	}
-	raw, err := io.ReadAll(io.LimitReader(zr, maxStored))
-	if err != nil {
-		return d, fmt.Errorf("%s: %w", id, ErrCorrupt)
-	}
-	if json.Unmarshal(raw, &d) != nil || d.Schema != Schema || d.ID != id || d.FetchedAt.IsZero() || d.Len() == 0 {
+	total, err := decode(io.LimitReader(zr, maxStored), &d, keep)
+	if err != nil || d.Schema != Schema || d.ID != id || d.FetchedAt.IsZero() || d.Len()+total == 0 {
 		return Dataset{}, fmt.Errorf("%s: %w", id, ErrCorrupt)
 	}
 	return d, nil
+}
+
+// decode reads a stored dataset one record at a time and returns how many records it
+// held, kept or not. The records are the one part too large to decode as a whole.
+func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
+	dec := json.NewDecoder(r)
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return 0, errors.Join(ErrCorrupt, err)
+	}
+	rest := map[string]json.RawMessage{}
+	total := 0
+	for dec.More() {
+		key, err := dec.Token()
+		if err != nil {
+			return 0, err
+		}
+		name, ok := key.(string)
+		if !ok {
+			return 0, ErrCorrupt
+		}
+		if name != "records" {
+			var raw json.RawMessage
+			if err := dec.Decode(&raw); err != nil {
+				return 0, err
+			}
+			rest[name] = raw
+			continue
+		}
+		t, err := dec.Token()
+		if err != nil || t != json.Delim('[') && t != nil {
+			return 0, errors.Join(ErrCorrupt, err)
+		}
+		if t == nil {
+			continue
+		}
+		var record Record
+		for dec.More() {
+			record = Record{}
+			if err := dec.Decode(&record); err != nil {
+				return 0, err
+			}
+			total++
+			if keep == nil || keep(record.Package) {
+				d.Records = append(d.Records, record)
+			}
+		}
+		if _, err := dec.Token(); err != nil {
+			return 0, err
+		}
+	}
+	if _, err := dec.Token(); err != nil {
+		return 0, err
+	}
+	// Nothing may follow, and reaching the end checks the checksum.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return 0, errors.Join(ErrCorrupt, err)
+	}
+	others, err := json.Marshal(rest)
+	if err != nil {
+		return 0, err
+	}
+	return total, json.Unmarshal(others, d)
 }
 
 // List returns the identifiers of the datasets that can be read.

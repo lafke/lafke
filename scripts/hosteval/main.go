@@ -166,7 +166,7 @@ func evaluate(w io.Writer, db string) error {
 	start := time.Now()
 	cache := map[string]advisory.Dataset{}
 	for _, c := range cases {
-		load := func(id string) (advisory.Dataset, error) {
+		load := func(id string, _ func(string) bool) (advisory.Dataset, error) {
 			records, ok := c.Data[id]
 			if !ok {
 				return advisory.Dataset{}, advisory.ErrMissing
@@ -195,7 +195,7 @@ func evaluate(w io.Writer, db string) error {
 				skipped++
 				continue
 			}
-			load = func(id string) (advisory.Dataset, error) {
+			load = func(id string, _ func(string) bool) (advisory.Dataset, error) {
 				if d, ok := cache[id]; ok {
 					return d, nil
 				}

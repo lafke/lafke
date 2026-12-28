@@ -509,3 +509,28 @@ func TestLibraryFeed(t *testing.T) {
 		t.Fatalf("%+v", d.Records)
 	}
 }
+
+func TestStoreReadsOnlyTheWantedPackages(t *testing.T) {
+	store := advisory.Store{Dir: t.TempDir()}
+	d := advisory.Dataset{ID: "debian:trixie", FetchedAt: now, Window: "w", Gaps: []string{"g"}, Records: []advisory.Record{
+		{Package: "openssl", ID: "CVE-1"}, {Package: "curl", ID: "CVE-2"}}}
+	if err := store.Save(d); err != nil {
+		t.Fatal(err)
+	}
+	got, err := store.LoadPackages(d.ID, func(p string) bool { return p == "curl" })
+	if err != nil || len(got.Records) != 1 || got.Records[0].ID != "CVE-2" || got.Window != "w" || len(got.Gaps) != 1 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	// Records that are all filtered out do not make the dataset look empty or damaged.
+	if got, err = store.LoadPackages(d.ID, func(string) bool { return false }); err != nil || len(got.Records) != 0 {
+		t.Fatalf("%+v %v", got, err)
+	}
+	for _, damaged := range []string{`{"schema":1,"id":"debian:trixie","records":[{"p":"a"}`, `{"schema":1,"records":3}`, `[]`, `{"schema":1} {}`} {
+		if err := os.WriteFile(filepath.Join(store.Dir, "debian-trixie.json.gz"), []byte(gz(damaged)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := store.Load(d.ID); !errors.Is(err, advisory.ErrCorrupt) {
+			t.Errorf("%s: %v", damaged, err)
+		}
+	}
+}

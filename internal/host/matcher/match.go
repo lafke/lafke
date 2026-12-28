@@ -19,8 +19,9 @@ import (
 // StaleAfter is the age at which downloaded data is reported as out of date.
 const StaleAfter = 7 * 24 * time.Hour
 
-// Loader reads a downloaded dataset.
-type Loader func(id string) (advisory.Dataset, error)
+// Loader reads a downloaded dataset, keeping the records of the packages keep accepts,
+// or all of them when it is nil.
+type Loader func(id string, keep func(pkg string) bool) (advisory.Dataset, error)
 
 // Result is what matching concluded and what it could not.
 type Result struct {
@@ -78,7 +79,7 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 		m.check("data:"+id, status, "not evaluated: "+p.Reason)
 		return nil
 	}
-	d, err := m.load(id)
+	d, err := m.load(id, m.needed(id))
 	if err != nil {
 		m.loaded[id] = nil
 		status, detail := inventory.StatusUnchecked, "not downloaded; run lafke host db update --source "+id
@@ -111,6 +112,26 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 		})
 	}
 	return &d
+}
+
+// needed names the packages this system is looked up under in its distribution's
+// dataset, or nil for any other dataset, which is read whole.
+func (m *matcher) needed(id string) func(string) bool {
+	if id != advisory.DistroDataset(m.inv.OS) {
+		return nil
+	}
+	names := map[string]bool{}
+	for _, c := range m.inv.Components {
+		if c.Kind != inventory.KindPackage {
+			continue
+		}
+		names[c.Name], names[c.SourceName()] = true, true
+		if c.Ecosystem == "rpm" {
+			names[advisory.SourceKey(c.BuildSource)] = true
+			names[advisory.ModuleKey(c.Name, moduleStream(c.Upstream()))] = true
+		}
+	}
+	return func(pkg string) bool { return names[pkg] }
 }
 
 func (m *matcher) records(id, pkg string) []advisory.Record {
