@@ -95,8 +95,9 @@ func (s signatureInput) verifyImage(ctx context.Context, registry image.Registry
 	return nil
 }
 
-// requireAttestations tells a statement that is absent from one that is stored and did
-// not verify. What a verified statement says is not evaluated.
+// requireAttestations tells apart a statement that is absent, one about another
+// subject, one the required signer did not sign and one that verified. What a
+// verified statement says is not evaluated.
 func (s signatureInput) requireAttestations(v image.Verification, subject string, report *finding.Report) {
 	for _, want := range s.attestations {
 		types := attestationTypes[want]
@@ -107,12 +108,16 @@ func (s signatureInput) requireAttestations(v image.Verification, subject string
 			return slices.ContainsFunc(types, func(t string) bool { return slices.Contains(list, t) })
 		}
 		check := finding.Check{Name: "image-attestation:" + want, Status: inventory.StatusComplete,
-			Detail: v.Digest + " has a verified attestation by the required signer"}
+			Detail: v.Digest + ": stored; names this digest; signed by the required signer; predicate content not evaluated"}
 		if !stored(v.Attestations) {
 			check.Status = inventory.StatusFailed
-			check.Detail = v.Digest + " has no such attestation stored with it"
-			if stored(v.Rejected) {
-				check.Detail = v.Digest + " has such an attestation, but none that verifies for the required signer"
+			switch {
+			case stored(v.Rejected):
+				check.Detail = v.Digest + ": stored; names this digest; no signature by the required signer verifies"
+			case stored(v.Elsewhere):
+				check.Detail = v.Digest + ": stored, but it names another subject than this digest"
+			default:
+				check.Detail = v.Digest + ": no such attestation is stored with it"
 			}
 			report.Findings = append(slices.Clone(report.Findings), finding.Finding{
 				ID: "image:attestation-missing", Severity: finding.SeverityCritical, Subject: subject,

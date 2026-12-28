@@ -40,9 +40,14 @@ func legacy(t *testing.T, key *ecdsa.PrivateKey, signed string, blobs map[string
 // referrer is a key-signed Sigstore bundle over an in-toto statement about signed.
 func referrer(t *testing.T, key *ecdsa.PrivateKey, signed, predicate string, blobs map[string][]byte) {
 	t.Helper()
+	statement(t, key, signed, "https://in-toto.io/Statement/v1", predicate, blobs)
+}
+
+func statement(t *testing.T, key *ecdsa.PrivateKey, signed, layer, predicate string, blobs map[string][]byte) {
+	t.Helper()
 	const payloadType = "application/vnd.in-toto+json"
-	statement := fmt.Appendf(nil, `{"_type":"https://in-toto.io/Statement/v1","subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":{}}`,
-		strings.TrimPrefix(signed, "sha256:"), predicate)
+	statement := fmt.Appendf(nil, `{"_type":%q,"subject":[{"digest":{"sha256":%q}}],"predicateType":%q,"predicate":{}}`,
+		layer, strings.TrimPrefix(signed, "sha256:"), predicate)
 	pae := fmt.Appendf(nil, "DSSEv1 %d %s %d %s", len(payloadType), payloadType, len(statement), statement)
 	bundle, err := json.Marshal(map[string]any{
 		"mediaType":            "application/vnd.dev.sigstore.bundle.v0.3+json",
@@ -70,6 +75,13 @@ func TestSignatures(t *testing.T) {
 	}
 	b := build(t, "amd64", baseLayers(t), gzipped)
 	signed := digest(b.manifest)
+	const slsa = "https://slsa.dev/provenance/v1"
+	attested := map[string][3]int{
+		"attestation only":                      {1, 0, 0},
+		"attestation other key":                 {0, 1, 0},
+		"attestation other image":               {0, 0, 1},
+		"attestation of another statement type": {0, 1, 0},
+	}
 	for name, tc := range map[string]struct {
 		store    func(map[string][]byte)
 		found    int
@@ -88,7 +100,16 @@ func TestSignatures(t *testing.T) {
 			referrer(t, key, digest([]byte("other")), signature.CosignPredicate, m)
 		}, 1, false},
 		// An attestation about the image is not a signature of it.
-		"attestation only": {func(m map[string][]byte) { referrer(t, key, signed, "https://slsa.dev/provenance/v1", m) }, 0, false},
+		"attestation only":      {func(m map[string][]byte) { referrer(t, key, signed, slsa, m) }, 0, false},
+		"attestation other key": {func(m map[string][]byte) { referrer(t, other, signed, slsa, m) }, 0, false},
+		// An attestation copied from another image proves nothing about this one.
+		"attestation other image": {func(m map[string][]byte) {
+			referrer(t, key, digest([]byte("other")), slsa, m)
+		}, 0, false},
+		"attestation of another statement type": {func(m map[string][]byte) {
+			statement(t, key, signed, "https://example.test/Statement/v9", slsa, m)
+		}, 0, false},
+		"attestation without a predicate type": {func(m map[string][]byte) { referrer(t, key, signed, "", m) }, 1, false},
 	} {
 		stored := map[string][]byte{}
 		tc.store(stored)
@@ -122,8 +143,9 @@ func TestSignatures(t *testing.T) {
 		if err != nil || got.Verified != tc.verified || got.Found != tc.found || got.Digest != signed || got.Verified == (got.Reason != "") {
 			t.Errorf("%s: %+v %v", name, got, err)
 		}
-		if name == "attestation only" && (len(got.Attestations) != 1 || len(got.Rejected) != 0) {
-			t.Errorf("%s: %q", name, got.Attestations)
+		want := attested[name]
+		if lists := [3]int{len(got.Attestations), len(got.Rejected), len(got.Elsewhere)}; lists != want {
+			t.Errorf("%s: verified, rejected, elsewhere = %v, want %v", name, lists, want)
 		}
 		img.Close()
 		server.Close()

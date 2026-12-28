@@ -111,6 +111,19 @@ tomorrow: deploy the digest the report names. Notary signatures are not read.
 `--require-attestation slsa` (or `spdx`, `cyclonedx`, or a predicate type URL; repeatable)
 also requires an attestation of that kind, bound to the digest and signed by the signer
 the signature flags name. Without one the scan reports `image:attestation-missing` at
-critical severity, and says whether none is stored or a stored one did not verify. It is
-a check of presence and signer: the builder, source and materials inside the statement
-are not judged, so it is not a SLSA level verification.
+critical severity. Its check says which of these holds:
+
+| Check says | Meaning |
+|---|---|
+| no such attestation is stored | no bundle with that predicate type is attached to the digest |
+| names another subject | a stored statement is about something else, such as another image |
+| no signature by the required signer verifies | the statement names this digest; its signature is invalid or another signer's |
+| signed by the required signer | verified; predicate content not evaluated |
+
+The statement must be an in-toto `Statement` (v1 or v0.1) with a predicate type, in a
+DSSE envelope. The builder, source and materials inside it are not judged, so this is
+not a SLSA level verification and states no policy result about the provenance. Only
+the digest the reference resolved to is looked up: for a multi-platform image that is
+the index, so an attestation attached to one platform manifest is found only when the
+reference names that manifest's digest. A registry that pages the referrers list is
+read for its first page only, so a later entry counts as not stored.

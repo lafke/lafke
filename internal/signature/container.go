@@ -8,9 +8,11 @@ import (
 	"encoding/json"
 	"encoding/pem"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
+	in_toto "github.com/in-toto/attestation/go/v1"
 	protobundle "github.com/sigstore/protobuf-specs/gen/pb-go/bundle/v1"
 	protocommon "github.com/sigstore/protobuf-specs/gen/pb-go/common/v1"
 	protorekor "github.com/sigstore/protobuf-specs/gen/pb-go/rekor/v1"
@@ -24,37 +26,57 @@ import (
 // type is an attestation about the image, not a signature of it.
 const CosignPredicate = "https://sigstore.dev/cosign/sign/v1"
 
+// statementTypes are the in-toto statement layers read. cosign still writes v0.1.
+var statementTypes = []string{"https://in-toto.io/Statement/v1", "https://in-toto.io/Statement/v0.1"}
+
+// Claim is what a stored statement says about itself. Only a nil error from
+// Statement makes it more than a claim.
+type Claim struct {
+	Predicate string
+	// Subject says the statement names the digest asked about.
+	Subject bool
+}
+
 // Statement verifies a Sigstore bundle holding a signed in-toto statement about the
-// artifact with this digest, such as "sha256:...", and returns its predicate type.
-func (v Verifier) Statement(raw []byte, digest string, signer Signer) (Result, string, error) {
+// artifact with this digest, such as "sha256:...". The claim is returned as far as
+// it could be read, verified or not.
+func (v Verifier) Statement(raw []byte, digest string, signer Signer) (Result, Claim, error) {
+	var claim Claim
 	if err := signer.valid(); err != nil {
-		return Result{}, "", err
+		return Result{}, claim, err
 	}
 	algorithm, sum, _ := strings.Cut(digest, ":")
 	want, err := hex.DecodeString(sum)
 	if err != nil || len(want) == 0 {
-		return Result{}, "", fmt.Errorf("%w: unusable digest %q", ErrInvalid, digest)
+		return Result{}, claim, fmt.Errorf("%w: unusable digest %q", ErrInvalid, digest)
 	}
 	b := new(bundle.Bundle)
 	if err := b.UnmarshalJSON(raw); err != nil {
-		return Result{}, "", fmt.Errorf("%w: not a Sigstore bundle: %v", ErrInvalid, err)
+		return Result{}, claim, fmt.Errorf("%w: not a Sigstore bundle: %v", ErrInvalid, err)
 	}
 	envelope, err := b.Envelope()
 	if err != nil {
-		return Result{}, "", fmt.Errorf("%w: the bundle holds no signed statement", ErrInvalid)
+		return Result{}, claim, fmt.Errorf("%w: the bundle holds no signed statement", ErrInvalid)
 	}
 	statement, err := envelope.Statement()
 	if err != nil {
-		return Result{}, "", fmt.Errorf("%w: %v", ErrInvalid, err)
+		return Result{}, claim, fmt.Errorf("%w: %v", ErrInvalid, err)
+	}
+	claim.Predicate = statement.GetPredicateType()
+	claim.Subject = slices.ContainsFunc(statement.GetSubject(), func(r *in_toto.ResourceDescriptor) bool {
+		return strings.EqualFold(r.GetDigest()[algorithm], sum)
+	})
+	if !slices.Contains(statementTypes, statement.GetType()) || claim.Predicate == "" {
+		return Result{}, claim, fmt.Errorf("%w: not an in-toto statement with a predicate type", ErrInvalid)
 	}
 	artifact := verify.WithArtifactDigest(algorithm, want)
 	if signer.Key == nil {
 		result, err := v.Entity(b, artifact, signer)
-		return result, statement.GetPredicateType(), err
+		return result, claim, err
 	}
 	key, err := sig.LoadVerifier(signer.Key, crypto.SHA256)
 	if err != nil {
-		return Result{}, "", err
+		return Result{}, claim, err
 	}
 	material := root.NewTrustedPublicKeyMaterial(func(string) (root.TimeConstrainedVerifier, error) {
 		return root.NewExpiringKey(key, time.Time{}, time.Now().Add(time.Hour)), nil
@@ -62,13 +84,13 @@ func (v Verifier) Statement(raw []byte, digest string, signer Signer) (Result, s
 	// The key is what is trusted, so no log entry or timestamp is required.
 	verifier, err := verify.NewVerifier(material, verify.WithNoObserverTimestamps())
 	if err != nil {
-		return Result{}, "", err
+		return Result{}, claim, err
 	}
 	if _, err := verifier.Verify(b, verify.NewPolicy(artifact, verify.WithKey())); err != nil {
-		return Result{}, "", fmt.Errorf("%w: %v", ErrInvalid, err)
+		return Result{}, claim, fmt.Errorf("%w: %v", ErrInvalid, err)
 	}
 	name, err := Fingerprint(signer.Key)
-	return Result{Method: MethodKey, Signer: name}, statement.GetPredicateType(), err
+	return Result{Method: MethodKey, Signer: name}, claim, err
 }
 
 // Legacy is the signature cosign stores beside an image in the .sig tag: the signed
