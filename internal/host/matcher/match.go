@@ -588,6 +588,15 @@ func moduleStream(version string) string {
 	return stream
 }
 
+// upstreamVersion is the version of an rpm's epoch:version-release.
+func upstreamVersion(evr string) string {
+	if _, rest, found := strings.Cut(evr, ":"); found {
+		evr = rest
+	}
+	v, _, _ := strings.Cut(evr, "-")
+	return v
+}
+
 // buildSources evaluates what a publisher lists under an rpm's source package, which
 // is where unfixed vulnerabilities are. An advisory for a fix settles the question for
 // its CVE: either the binary is older and already reported, or it has the fix.
@@ -632,7 +641,11 @@ func (m *matcher) buildSources(id string, packages []inventory.Component) {
 				}
 			}
 		}
-		records = slices.DeleteFunc(slices.Clone(records), func(r advisory.Record) bool { return settled[r.ID] })
+		// A source build's fix says nothing of a subpackage that is versioned on its own,
+		// so it is read only against the same upstream version.
+		records = slices.DeleteFunc(slices.Clone(records), func(r advisory.Record) bool {
+			return settled[r.ID] || r.Fixed != "" && upstreamVersion(r.Fixed) != upstreamVersion(version)
+		})
 		m.evaluate(target{
 			dataset: id, pkg: source, ecosystem: "rpm", version: version, name: source, arch: g.c.Arch,
 			subject: "host:rpm:" + source + "@" + version, platform: platformName(m.inv.OS),

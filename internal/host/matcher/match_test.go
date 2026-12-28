@@ -454,6 +454,25 @@ func TestRPMMinorStreamFix(t *testing.T) {
 	}
 }
 
+// A fix an advisory states for a source build covers the binaries it does not list, as
+// long as they are versioned as the source is.
+func TestRPMSourceBuildFix(t *testing.T) {
+	data := loader(nil, set("rocky:9",
+		advisory.Record{Package: advisory.SourceKey("cups"), ID: "CVE-1", Status: advisory.Fixed, Fixed: "1:2.3.3op2-39.el9"}))
+	for version, want := range map[string]int{
+		"1:2.3.3op2-16.el9": 1,
+		"1:2.3.3op2-39.el9": 0,
+		// Another version line cannot be told apart from a subpackage's own.
+		"1:1.12-16.el9": 0,
+	} {
+		inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "rocky", Version: "9.5"},
+			Components: []inventory.Component{rpm("cups", version, "cups")}}
+		if r := matcher.Match(inv, data, now); len(r.Findings) != want {
+			t.Errorf("%s: %+v", version, r.Findings)
+		}
+	}
+}
+
 func TestBackportsBuildIsNotCalledClean(t *testing.T) {
 	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("curl", "8.20.0-1~bpo13+1", "curl")}}
 	r := matcher.Match(inv, loader(nil, set("debian:trixie",

@@ -96,6 +96,7 @@ func readUpdateInfo(r io.Reader) ([]Record, error) {
 				Epoch   string `xml:"epoch,attr"`
 				Version string `xml:"version,attr"`
 				Release string `xml:"release,attr"`
+				Source  string `xml:"src,attr"`
 			} `xml:"pkglist>collection>package"`
 		}
 		if err := dec.DecodeElement(&u, &start); err != nil {
@@ -119,8 +120,16 @@ func readUpdateInfo(r io.Reader) ([]Record, error) {
 			if p.Epoch != "" && p.Epoch != "0" {
 				fixed = p.Epoch + ":" + fixed
 			}
+			// A binary that carries its source's version stands for the source build, which
+			// also covers the binaries a repository's errata leave out.
+			source, follows := strings.CutSuffix(p.Source, "-"+p.Version+"-"+p.Release+".src.rpm")
 			for _, id := range ids {
-				out = append(out, Record{Package: p.Name, ID: id, Aliases: []string{u.ID}, Fixed: fixed, Status: Fixed, Severity: severityName(u.Severity)})
+				rec := Record{Package: p.Name, ID: id, Aliases: []string{u.ID}, Fixed: fixed, Status: Fixed, Severity: severityName(u.Severity)}
+				out = append(out, rec)
+				if follows && source != "" {
+					rec.Package = SourceKey(source)
+					out = append(out, rec)
+				}
 			}
 		}
 	}
