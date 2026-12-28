@@ -36,3 +36,6 @@ func ExitStatus(err error) int {
 	}
 	return exitFail
 }
+
+// HostRoot is the root of the fixture host scans read.
+func HostRoot() string { return hostEnv().Root }

@@ -16,6 +16,8 @@ import (
 	"github.com/lafke/lafke/internal/host"
 	"github.com/lafke/lafke/internal/host/advisory"
 	"github.com/lafke/lafke/internal/host/collector"
+	"github.com/lafke/lafke/internal/host/drift"
+	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/system"
 	"github.com/lafke/lafke/internal/policy"
 	"github.com/lafke/lafke/internal/prioritization"
@@ -57,7 +59,8 @@ func runHostScan(ctx context.Context, vulnerabilities, misconfigurations, runtim
 
 func newHostCommand(opts *options) *cobra.Command {
 	var vulnerabilities, misconfigurations, prioritize, runtime bool
-	var failOn string
+	var newOnly bool
+	var failOn, since string
 	cmd := &cobra.Command{
 		Use:   "host",
 		Short: "Scan this machine for vulnerable software and risky settings",
@@ -73,7 +76,11 @@ Parts that are not supported or cannot be read are reported as findings of their
 own, never as clean. Exit status is 1 for findings at or above --fail-on and 2
 when a check that should have run could not.
 
-Accepted findings are read only from the file named by --exceptions.`,
+Accepted findings are read only from the file named by --exceptions.
+
+--format cyclonedx or spdx writes the installed software as an SBOM. --new-only
+with --since reports only findings a snapshot did not have, and the parts that
+could not be checked.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			threshold, err := finding.ParseSeverity(failOn)
@@ -87,7 +94,26 @@ Accepted findings are read only from the file named by --exceptions.`,
 			if prioritize && format != "text" && format != "" && format != "json" {
 				return opErr(fmt.Errorf("--prioritize supports --format text or json"))
 			}
-			report, err := runHostScan(cmd.Context(), vulnerabilities, misconfigurations, runtime)
+			sbomFormat := format == "cyclonedx" || format == "spdx"
+			if newOnly != (since != "") {
+				return opErr(errors.New("--new-only and --since are used together"))
+			}
+			if sbomFormat && (newOnly || prioritize || vulnerabilities || misconfigurations) {
+				return opErr(fmt.Errorf("--format %s writes every component and vulnerability; it takes no filtering flags", format))
+			}
+			var old drift.Snapshot
+			if newOnly {
+				if old, err = readSnapshot(since); err != nil {
+					return opErr(err)
+				}
+			}
+			var report finding.Report
+			var inv inventory.Inventory
+			if sbomFormat {
+				report, inv, err = inspectHost(cmd.Context(), runtime)
+			} else {
+				report, err = runHostScan(cmd.Context(), vulnerabilities, misconfigurations, runtime)
+			}
 			if err != nil {
 				return opErr(err)
 			}
@@ -98,15 +124,23 @@ Accepted findings are read only from the file named by --exceptions.`,
 				}
 				report = exceptions.Apply(report, accepted, time.Now().UTC())
 			}
-			if prioritize {
+			// Gaps are judged on the whole scan, before anything is filtered out.
+			complete := report
+			if newOnly {
+				report = drift.Additions(old, report)
+			}
+			switch {
+			case sbomFormat:
+				err = writeObservedScan(cmd.OutOrStdout(), report, inv, format, toolVersion(cmd))
+			case prioritize:
 				err = writePriority(cmd.OutOrStdout(), report, format)
-			} else {
+			default:
 				err = finding.Write(cmd.OutOrStdout(), report, opts.format)
 			}
 			if err != nil {
 				return opErr(err)
 			}
-			if err := scanIncompleteErr(report); err != nil {
+			if err := scanIncompleteErr(complete); err != nil {
 				return err
 			}
 			if !opts.noFail {
@@ -122,7 +156,9 @@ Accepted findings are read only from the file named by --exceptions.`,
 	cmd.Flags().BoolVar(&runtime, "runtime", false, "relate findings to running processes and listening ports (Linux)")
 	cmd.Flags().BoolVar(&prioritize, "prioritize", false, "order findings by severity and exploitation signals (text or json)")
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
-	cmd.AddCommand(newHostDBCommand(opts))
+	cmd.Flags().BoolVar(&newOnly, "new-only", false, "report only findings that are not in the --since snapshot")
+	cmd.Flags().StringVar(&since, "since", "", "snapshot written by lafke host snapshot")
+	cmd.AddCommand(newHostDBCommand(opts), newHostSnapshotCommand(opts), newHostDiffCommand(opts))
 	return cmd
 }
 

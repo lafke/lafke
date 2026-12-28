@@ -14,6 +14,7 @@ import (
 	"github.com/lafke/lafke/internal/cli"
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/host/advisory"
+	"github.com/lafke/lafke/internal/host/drift"
 	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/system"
 	"github.com/lafke/lafke/schemas"
@@ -223,5 +224,58 @@ func TestHostRuntime(t *testing.T) {
 		if f.Exposure != nil && f.Exposure.State != finding.RuntimeUnknown {
 			t.Errorf("%s: %+v", f.ID, f.Exposure)
 		}
+	}
+}
+
+// A snapshot, an upgrade and a comparison, all offline.
+func TestHostSnapshotAndDiff(t *testing.T) {
+	store := fakeHost(t)
+	saveAdvisories(t, store)
+	before := filepath.Join(t.TempDir(), "before.json")
+	out, _ := status(t, "host", "snapshot")
+	if err := os.WriteFile(before, []byte(out), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if _, code := status(t, "host", "--new-only", "--no-fail"); code == 0 {
+		t.Error("--new-only without --since accepted")
+	}
+	unchanged, _ := status(t, "host", "--new-only", "--since", before, "--format", "json")
+	if strings.Contains(unchanged, "CVE-2026-0001") {
+		t.Errorf("old finding reported as new: %s", unchanged)
+	}
+
+	for spec, want := range map[string]string{"cyclonedx": "pkg:deb/debian/openssl@3.5.1-1", "spdx": "SPDXRef"} {
+		out, _ := status(t, "host", "--format", spec)
+		if !strings.Contains(out, want) {
+			t.Errorf("%s lacks %s", spec, want)
+		}
+	}
+
+	root := cli.HostRoot()
+	upgraded := "Package: openssl\nStatus: install ok installed\nArchitecture: amd64\nVersion: 3.5.1-2\n"
+	if err := os.WriteFile(filepath.Join(root, "var/lib/dpkg/status"), []byte(upgraded), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = status(t, "host", "diff", before, "--format", "json")
+	var d drift.Diff
+	if err := schemas.Validate("host-diff.schema.json", []byte(out)); err != nil {
+		t.Error(err)
+	}
+	if err := json.Unmarshal([]byte(out), &d); err != nil {
+		t.Fatal(err, string(out))
+	}
+	i := slices.IndexFunc(d.Gone, func(g drift.Gone) bool { return g.Finding.ID == "known-vulnerability:CVE-2026-0001" })
+	if i < 0 || d.Gone[i].State != drift.Fixed {
+		t.Errorf("upgrade not reported as fixed: %s", out)
+	}
+
+	// Without the advisory data the same absence proves nothing.
+	if _, err := store.Remove(); err != nil {
+		t.Fatal(err)
+	}
+	out, _ = status(t, "host", "diff", before)
+	if !strings.Contains(out, "unverified known-vulnerability:CVE-2026-0001") {
+		t.Errorf("missing data reported as a change:\n%s", out)
 	}
 }

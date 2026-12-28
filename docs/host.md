@@ -93,6 +93,45 @@ not look for one by itself. Entries match the finding id and subject, such as
 `--prioritize` orders findings by severity, KEV listing, EPSS and fix availability, in
 text or JSON. It does not know whether vulnerable code is reachable.
 
+## Changes over time
+
+```bash
+lafke host snapshot > before.json          # add --runtime to record listeners
+lafke host diff before.json                # against this machine now
+lafke host diff before.json after.json     # two snapshots
+lafke host --new-only --since before.json  # only what before.json did not have
+```
+
+A snapshot is the scan result with the list of installed software. It describes the
+machine in detail, so keep it private.
+
+`host diff` says why something is different:
+
+| Finding that is gone | Meaning |
+|---|---|
+| `fixed` | The software changed version. |
+| `removed` | The software is no longer installed. |
+| `advisory-changed` | The same version is installed; the advisory data no longer reports it. |
+| `resolved` | A setting is no longer reported. |
+| `unverified` | The later scan could not look: the software list, the advisory data or a check is missing. |
+
+New findings carry a cause: `installed`, `updated`, `advisory`, `setting`, or `checked`
+when the advisory data was not there before. The diff also lists software changes,
+listeners that appeared or went away (when both snapshots used `--runtime`), and
+changes in what could be checked. `--new-only` still exits 2 when a check could not run.
+
+## SBOM
+
+```bash
+lafke host --format cyclonedx > host.cdx.json
+lafke host --format spdx > host.spdx.json
+```
+
+The documents list what the scan observed: name, version, package URL and the
+matched vulnerabilities. They state no dependency relationships that were not
+observed, and a component that could not be detected is absent, so check the scan
+status before treating a document as complete.
+
 ## What is checked
 
 ### Operating system packages

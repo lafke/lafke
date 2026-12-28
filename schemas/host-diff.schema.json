@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://lafke.dev/schema/host-diff.schema.json",
+  "title": "Lafke host diff",
+  "type": "object",
+  "required": ["from", "to", "new", "gone", "packages", "listeners", "coverage"],
+  "additionalProperties": false,
+  "properties": {
+    "from": { "type": "string" },
+    "to": { "type": "string" },
+    "new": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["cause", "finding"],
+        "additionalProperties": false,
+        "properties": {
+          "cause": { "enum": ["installed", "updated", "advisory", "setting", "checked"] },
+          "finding": { "$ref": "host-report.schema.json#/$defs/finding" }
+        }
+      }
+    },
+    "gone": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["state", "finding"],
+        "additionalProperties": false,
+        "properties": {
+          "state": { "enum": ["fixed", "removed", "advisory-changed", "resolved", "unverified"] },
+          "reason": { "type": "string" },
+          "finding": { "$ref": "host-report.schema.json#/$defs/finding" }
+        }
+      }
+    },
+    "packages": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["name"],
+        "additionalProperties": false,
+        "properties": {
+          "name": { "type": "string" },
+          "ecosystem": { "type": "string" },
+          "before": { "type": "array", "items": { "type": "string" } },
+          "after": { "type": "array", "items": { "type": "string" } }
+        }
+      }
+    },
+    "listeners": {
+      "type": "object",
+      "required": ["added", "removed"],
+      "additionalProperties": false,
+      "properties": {
+        "added": { "type": "array", "items": { "$ref": "host-report.schema.json#/$defs/listener" } },
+        "removed": { "type": "array", "items": { "$ref": "host-report.schema.json#/$defs/listener" } }
+      }
+    },
+    "coverage": { "type": "array", "items": { "type": "string" } }
+  }
+}
