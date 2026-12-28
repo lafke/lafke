@@ -90,10 +90,35 @@ type cdxAffects struct {
 // WriteCycloneDX writes the lock as a CycloneDX 1.6 JSON document. Trust evidence is
 // carried as lafke:* component properties.
 func WriteCycloneDX(w io.Writer, doc lockfile.Document, opts Options) error {
-	comps := components(doc)
+	var vulns []cdxVuln
+	byID := vulnerabilities(doc)
+	severities := vulnerabilitySeverities(doc)
+	for _, id := range sortedKeys(byID) {
+		v := cdxVuln{ID: id, Source: cdxVulnSrc{Name: "OSV", URL: "https://osv.dev/vulnerability/" + id}}
+		if sev := severities[id]; sev != "" {
+			v.Ratings = []cdxRating{{Source: v.Source, Severity: string(sev)}}
+		}
+		for _, ref := range byID[id] {
+			v.Affects = append(v.Affects, cdxAffects{Ref: ref})
+		}
+		vulns = append(vulns, v)
+	}
+	var props []property
+	if doc.Policy.Digest != "" {
+		props = []property{{PropPolicy, doc.Policy.Digest}}
+	}
+	return writeCycloneDX(w, components(doc), vulns, props, doc.Policy.Digest, opts)
+}
+
+// writeCycloneDX writes components; seed distinguishes serial numbers of documents
+// with the same components.
+func writeCycloneDX(w io.Writer, comps []component, vulns []cdxVuln, props []property, seed string, opts Options) error {
 	out := make([]cdxComponent, 0, len(comps))
 	for _, c := range comps {
 		cc := cdxComponent{BOMRef: c.ID, Type: "library", Name: c.Name, Version: c.Version, PURL: c.PURL}
+		if c.Type != "" {
+			cc.Type = c.Type
+		}
 		switch {
 		case c.License == "":
 		case license.IsSPDX(c.License):
@@ -110,20 +135,6 @@ func WriteCycloneDX(w io.Writer, doc lockfile.Document, opts Options) error {
 		out = append(out, cc)
 	}
 
-	var vulns []cdxVuln
-	byID := vulnerabilities(doc)
-	severities := vulnerabilitySeverities(doc)
-	for _, id := range sortedKeys(byID) {
-		v := cdxVuln{ID: id, Source: cdxVulnSrc{Name: "OSV", URL: "https://osv.dev/vulnerability/" + id}}
-		if sev := severities[id]; sev != "" {
-			v.Ratings = []cdxRating{{Source: v.Source, Severity: string(sev)}}
-		}
-		for _, ref := range byID[id] {
-			v.Affects = append(v.Affects, cdxAffects{Ref: ref})
-		}
-		vulns = append(vulns, v)
-	}
-
 	body, err := json.Marshal(out)
 	if err != nil {
 		return err
@@ -131,7 +142,7 @@ func WriteCycloneDX(w io.Writer, doc lockfile.Document, opts Options) error {
 	bom := cdxBOM{
 		BOMFormat:    "CycloneDX",
 		SpecVersion:  "1.6",
-		SerialNumber: "urn:uuid:" + uuid(contentID(string(body), doc.Policy.Digest)),
+		SerialNumber: "urn:uuid:" + uuid(contentID(string(body), seed)),
 		Version:      1,
 		Metadata: cdxMetadata{
 			Tools: cdxTools{Components: []cdxTool{{Type: "application", Name: "lafke", Version: opts.ToolVersion}}},
@@ -142,8 +153,8 @@ func WriteCycloneDX(w io.Writer, doc lockfile.Document, opts Options) error {
 	if !opts.Created.IsZero() {
 		bom.Metadata.Timestamp = opts.Created.UTC().Format("2006-01-02T15:04:05Z")
 	}
-	if doc.Policy.Digest != "" {
-		bom.Metadata.Properties = []cdxProperty{{PropPolicy, doc.Policy.Digest}}
+	for _, p := range props {
+		bom.Metadata.Properties = append(bom.Metadata.Properties, cdxProperty{p.Name, p.Value})
 	}
 
 	enc := json.NewEncoder(w)

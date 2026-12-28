@@ -6,24 +6,19 @@ package host
 import (
 	"context"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/host/advisory"
 	"github.com/lafke/lafke/internal/host/collector"
-	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/matcher"
 	"github.com/lafke/lafke/internal/host/posture"
 	"github.com/lafke/lafke/internal/host/system"
 	"github.com/lafke/lafke/internal/progress"
 )
 
-const (
-	// IncompleteID marks a check that should have run and could not.
-	IncompleteID = "host:scan-incomplete"
-	uncheckedID  = "host:unchecked"
-)
+// IncompleteID marks a check that should have run and could not.
+const IncompleteID = "host:scan-incomplete"
 
 // Options selects what to scan. With neither part selected, both run.
 type Options struct {
@@ -62,51 +57,12 @@ func Scan(ctx context.Context, o Options) finding.Report {
 		findings, checks = append(findings, r.Findings...), append(checks, r.Checks...)
 	}
 
-	status := inventory.StatusComplete
-	for _, c := range checks {
-		if c.Status == inventory.StatusFailed {
-			status = inventory.StatusFailed
-			break
-		}
-		if c.Status == inventory.StatusUnchecked {
-			status = "partial"
-		}
-	}
-	report := finding.New("host", append(findings, gaps(checks)...))
+	report := finding.New("host", append(findings, finding.Gaps("host", checks)...))
 	osInfo := inv.OS
 	report.Scan = &finding.Scan{
-		Status: status, Components: len(inv.Components), Checks: checks, Data: data,
+		Status: finding.ScanStatus(checks), Components: len(inv.Components), Checks: checks, Data: data,
 		Platform: finding.Platform{OS: osInfo.ID, Name: osInfo.Name, Version: osInfo.Version, Build: osInfo.Build,
 			Kernel: osInfo.Kernel, Arch: osInfo.Arch, Container: osInfo.Container},
 	}
 	return report
-}
-
-// gaps turns checks that did not complete into findings, so every output format shows
-// them and none can read as a clean result.
-func gaps(checks []finding.Check) []finding.Finding {
-	details := map[string][]string{}
-	failed := map[string]bool{}
-	var names []string
-	for _, c := range checks {
-		if c.Status == inventory.StatusComplete {
-			continue
-		}
-		if details[c.Name] == nil {
-			names = append(names, c.Name)
-		}
-		details[c.Name] = append(details[c.Name], c.Detail)
-		failed[c.Name] = failed[c.Name] || c.Status == inventory.StatusFailed
-	}
-	var out []finding.Finding
-	for _, name := range names {
-		f := finding.Finding{ID: uncheckedID, Severity: finding.SeverityInfo, Title: "Not checked",
-			Subject: "host:check:" + name, Detail: strings.Join(details[name], "; ")}
-		if failed[name] {
-			f.ID, f.Severity, f.Title = IncompleteID, finding.SeverityHigh, "A host check could not complete"
-			f.Remediation = "Fix the cause and scan again. Until then the result for this part is unknown, not clean."
-		}
-		out = append(out, f)
-	}
-	return out
 }

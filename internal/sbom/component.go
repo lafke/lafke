@@ -49,7 +49,9 @@ type property struct{ Name, Value string }
 type hash struct{ Alg, Hex string }
 
 type component struct {
-	ID         string
+	ID string
+	// Type is the CycloneDX component type; empty means library.
+	Type       string
 	Name       string
 	Version    string
 	PURL       string

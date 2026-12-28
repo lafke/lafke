@@ -21,6 +21,7 @@ type spdxDoc struct {
 	CreationInfo      spdxCreationInfo   `json:"creationInfo"`
 	Packages          []spdxPackage      `json:"packages"`
 	Relationships     []spdxRelationship `json:"relationships"`
+	Annotations       []spdxAnnotation   `json:"annotations,omitempty"`
 }
 
 type spdxCreationInfo struct {
@@ -76,13 +77,16 @@ var spdxIDInvalid = regexp.MustCompile(`[^A-Za-z0-9.-]+`)
 // WriteSPDX writes the lock as an SPDX 2.3 JSON document. Trust evidence is carried as
 // annotations whose comment is "lafke:key=value".
 func WriteSPDX(w io.Writer, doc lockfile.Document, opts Options) error {
+	return writeSPDX(w, components(doc), nil, doc.Policy.Digest, opts)
+}
+
+func writeSPDX(w io.Writer, comps []component, about []property, seed string, opts Options) error {
 	created := opts.Created
 	if created.IsZero() {
 		created = time.Unix(0, 0)
 	}
 	stamp := created.UTC().Format("2006-01-02T15:04:05Z")
 
-	comps := components(doc)
 	pkgs := make([]spdxPackage, 0, len(comps))
 	rels := make([]spdxRelationship, 0, len(comps))
 	ids := make([]string, 0, len(comps))
@@ -118,12 +122,19 @@ func WriteSPDX(w io.Writer, doc lockfile.Document, opts Options) error {
 		rels = append(rels, spdxRelationship{Element: "SPDXRef-DOCUMENT", Type: "DESCRIBES", Related: id})
 	}
 
+	var annotations []spdxAnnotation
+	for _, p := range about {
+		annotations = append(annotations, spdxAnnotation{
+			Annotator: spdxAnnotator, Date: stamp, Type: "OTHER", Comment: p.Name + "=" + p.Value,
+		})
+	}
 	out := spdxDoc{
+		Annotations:       annotations,
 		SPDXVersion:       "SPDX-2.3",
 		DataLicense:       "CC0-1.0",
 		SPDXID:            "SPDXRef-DOCUMENT",
 		Name:              "lafke-sbom",
-		DocumentNamespace: "https://lafke.dev/spdx/" + uuid(contentID(append(ids, doc.Policy.Digest)...)),
+		DocumentNamespace: "https://lafke.dev/spdx/" + uuid(contentID(append(ids, seed)...)),
 		CreationInfo:      spdxCreationInfo{Created: stamp, Creators: []string{spdxAnnotator + "-" + opts.ToolVersion}},
 		Packages:          pkgs,
 		Relationships:     rels,
