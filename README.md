@@ -68,6 +68,8 @@ lafke host                   # vulnerable software and risky settings
 lafke host --runtime --prioritize  # what is running and listening, most urgent first
 lafke artifact ./dist        # vulnerable dependencies in built files
 lafke rootfs ./rootfs         # an unpacked root file system
+lafke host snapshot > a.json   # later: lafke host diff a.json
+lafke remediate report.json    # plan updates from a host or artifact report
 ```
 
 Run `lafke --help` for all commands, and `--offline` to skip remote lookups.

@@ -163,6 +163,10 @@ match them on the machine. The scan uses no network and sends nothing. Only
 `lafke host db update` downloads public advisory feeds; the requests carry no
 installed package name, version or host name. See [host scanning](host.md).
 
+A `lafke host snapshot` file and an SBOM list the software and settings of the
+machine. Lafke writes them only to standard output; keep them private. VEX files
+given with `--vex` are read locally.
+
 ## Local cache
 
 Responses from OSV, the registries, the exploitation feeds and deps.dev are kept for one hour in your user cache

@@ -308,13 +308,51 @@ Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs:
 
 | Measurement | Result |
 |---|---|
-| Cases against their own records | 39 cases: TP 16, FP 0, TN 20, FN 0, unknown 3 |
-| Cases against downloaded data | 37 measured (2 skipped): TP 16, FP 0, TN 19, FN 0, unknown 2 |
-| Debian tracker comparison, kernel excluded | 14466 pairs: TP 894, FP 0, TN 13562, FN 0, unknown 10 |
-| Vulnerability scan, 599 components | about 5 s wall time, 143 MiB peak |
+| Cases against their own records | 75 cases: TP 31, FP 0, TN 40, FN 0, unknown 4 |
+| Cases against downloaded data | 74 measured (1 skipped): TP 31, FP 0, TN 40, FN 0, unknown 3 |
+| Debian tracker comparison, kernel excluded | 14468 pairs: TP 896, FP 0, TN 13562, FN 0, unknown 10 |
+| Vulnerability scan of the host, 599 components | 3.3 s wall time, 142 MiB peak |
+| Scan of a RHEL 9 file system (largest dataset) | 1.8 s wall time, 652 MiB peak |
 
 These numbers show that the matching agrees with the vendor data on these inputs. They
-do not measure how complete the vendor data is. Ubuntu, Alpine, AlmaLinux, Arch,
-Windows, Go and Node.js are covered by the cases only; Rocky Linux, macOS, .NET and
-the npm-based tools are not in them. Nothing was measured on a real macOS or Windows
-machine, and no comparison with another scanner was made.
+do not measure how complete the vendor data is. The cases cover Debian, Ubuntu, Alpine,
+AlmaLinux, RHEL, openSUSE Leap, Arch, Windows, macOS, Go, Node.js and the language
+ecosystems, with a few versions each. Rocky Linux and the npm-based tools are not in
+them. Nothing was measured on a real macOS or Windows machine.
+
+### Compared with other scanners
+
+Measured on 2026-12-28 on the same container, with Trivy 0.77.0, Grype 0.124.0,
+OSV-Scanner 2.8.1 and govulncheck 1.11.0. The counts are distinct CVE IDs. They show
+agreement between tools, not correctness: no tool was treated as the truth.
+
+Images, `linux/amd64`:
+
+| Image | lafke | Trivy | Grype |
+|---|---|---|---|
+| `debian:12` | 123 | 122 | 107 |
+| `alpine:3.20` | 1 | 1 | 3 |
+| `almalinux:9` | 89 | 80 | 467 |
+| `python:3.12-slim` | 155 | 138 | 139 |
+| `node:20-alpine` | 105 | 105 | 166 |
+
+No ID that both Trivy and Grype reported was missing from lafke. Most of what only
+Grype reported is unfixed vulnerabilities on AlmaLinux, whose feed lists fixes only,
+and Node.js 20 after its end of support. One lafke result on `python:3.12-slim`
+(CVE-2026-5713) is probably a false positive: its CVE record gives a range that
+includes 3.12, while its description names 3.14 and later.
+
+Built files:
+
+| File | lafke | Trivy | Grype | OSV-Scanner |
+|---|---|---|---|---|
+| Go binary with three old modules | 29 | 28 | 3 | 29 |
+| `log4j-core-2.14.1.jar` | 8 | 8 | 8 | 8 |
+| `Django-4.2.6` wheel | 53 | 0 | 0 | 53 |
+| `requests-2.30.0` wheel | 4 | 0 | 0 | 4 |
+| `lodash-4.17.20.tgz` | 4 | 0 | 0 | 0 |
+
+A zero in this table is a format the tool did not read in the mode used (`trivy rootfs`,
+`grype file:`, `osv-scanner scan source --x-plugins artifact`). govulncheck reported
+28 of the Go binary's 29 IDs, and found vulnerable symbols for 2 entries; lafke does not
+analyze reachability in binaries.
