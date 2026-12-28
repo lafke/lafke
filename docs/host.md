@@ -232,8 +232,8 @@ depends on what you update.
 |---|---|---|---|
 | Debian | dpkg | Debian CVEs in OSV | bookworm and later, including unfixed ones. For bullseye and older, only the fixes Debian published while it supported them; the report says so. sid is not covered. |
 | Ubuntu | dpkg | Ubuntu CVEs in OSV | Includes fixes published only for Ubuntu Pro. |
-| Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones. |
-| Rocky Linux | rpm | Errata in OSV and in the repositories, and the CVE Tracker | The repository errata (BaseOS, AppStream, CRB, x86_64) include advisories OSV lacks. The tracker adds CVEs under investigation. Rocky Linux publishes no list of confirmed unfixed vulnerabilities. |
+| Alpine | apk | Alpine secdb | Lists fixed vulnerabilities only, not open ones, so the scan is `partial`. |
+| Rocky Linux | rpm | Errata in OSV and in the repositories, and the CVE Tracker | The repository errata (BaseOS, AppStream, CRB, x86_64) include advisories OSV lacks. The tracker adds CVEs under investigation. Rocky Linux publishes no list of confirmed unfixed vulnerabilities, so the scan is `partial`. |
 | AlmaLinux | rpm | Errata in OSV, and Red Hat's unfixed list | What Red Hat lists for its own build is reported as potentially affected, never as confirmed. Releases 8 and 9 only. |
 | Arch Linux | pacman | None | The tracker states no license for its data, so packages are reported as not checked. |
 | RHEL | rpm | Errata in OSV, and what Red Hat lists as unfixed: OVAL for releases 8 and 9, CSAF VEX from 10 | Includes unfixed and under investigation. Extended update support streams are not used. |
@@ -262,6 +262,10 @@ depends on what you update.
 | `under_investigation` | `host:under-investigation:` | The vendor has not decided. | `info` |
 | `potential` | `host:potential:` | Another vendor's data suggests it. | `info` |
 | `unknown` | `host:undetermined:` | The records do not settle it. | `info` |
+
+Ubuntu's OSV export does not say whether an entry with no fix is still awaiting triage,
+and Debian's does not separate undetermined entries. Lafke reports both as `open` and
+the detail says so.
 
 Only `fixed` and `open` state that the system is affected, and only those reach a
 `--fail-on` threshold above `info`. No finding for a CVE does not mean the system is

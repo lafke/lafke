@@ -99,12 +99,13 @@ func TestRockyUnderInvestigation(t *testing.T) {
 		t.Fatalf("%+v", r)
 	}
 	one(t, d, advisory.SourceKey("tar"), "CVE-2026-3")
-	if len(d.Records) != 3 || len(d.Gaps) != 0 || !slices.Contains(web.asked, tracker+"2") {
+	// The one gap left is what Rocky Linux does not publish.
+	if len(d.Records) != 3 || len(d.Gaps) != 1 || !strings.Contains(d.Gaps[0], "publishes no list") || !slices.Contains(web.asked, tracker+"2") {
 		t.Fatalf("%+v %v %v", d.Records, d.Gaps, web.asked)
 	}
 	// A list that stops early is not the list.
 	web.bodies[tracker+"2"] = page("3")
-	if d, err = fetcher(web).Fetch(context.Background(), "rocky:9", nil); err != nil || len(d.Gaps) != 1 || len(d.Records) != 1 {
+	if d, err = fetcher(web).Fetch(context.Background(), "rocky:9", nil); err != nil || len(d.Gaps) != 1 || !strings.Contains(d.Gaps[0], "could not be read") || len(d.Records) != 1 {
 		t.Fatalf("%v %+v %+v", err, d.Gaps, d.Records)
 	}
 }

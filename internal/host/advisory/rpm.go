@@ -219,6 +219,7 @@ func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major stri
 			return
 		}
 		d.Window = "errata, and the CVEs Rocky Linux lists as under investigation; Rocky Linux publishes no list of confirmed unfixed vulnerabilities"
+		d.Gaps = append(d.Gaps, "Rocky Linux publishes no list of confirmed unfixed vulnerabilities, so those are unknown")
 	case "rhel", "almalinux":
 		release, err := strconv.Atoi(major)
 		if err != nil || release < 8 {

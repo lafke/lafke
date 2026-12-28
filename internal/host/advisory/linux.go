@@ -203,7 +203,10 @@ func (f *Fetcher) ubuntu(ctx context.Context, d *Dataset, version string) error 
 					}
 				}
 			}
-			if a.Package.Ecosystem == pro && rec.Fixed != "" {
+			switch {
+			case rec.Status == Open:
+				rec.Note = "Ubuntu's export does not separate entries still awaiting triage"
+			case a.Package.Ecosystem == pro:
 				rec.Note = "the fix is delivered through Ubuntu Pro"
 			}
 			if old, ok := found[rec.Package]; !ok || (old.Status == Open && rec.Status == Fixed) {
@@ -221,6 +224,7 @@ func (f *Fetcher) ubuntu(ctx context.Context, d *Dataset, version string) error 
 func (f *Fetcher) alpine(ctx context.Context, d *Dataset, branch string) error {
 	d.URL = alpineURL + branch + "/"
 	d.Window = "Alpine secdb lists only vulnerabilities that have a fixed package; unfixed ones are unknown"
+	d.Gaps = append(d.Gaps, d.Window)
 	for _, repo := range []string{"main", "community"} {
 		var doc struct {
 			Packages []struct {

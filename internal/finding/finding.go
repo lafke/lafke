@@ -67,7 +67,9 @@ type Advisory struct {
 	Installed string   `json:"installed"`
 	Affected  string   `json:"affected,omitempty"`
 	Fixed     string   `json:"fixed,omitempty"`
-	// Status is fixed (a fixed version exists), open (no fix yet) or unknown.
+	// Status is fixed (a fixed version exists), open (no fix yet), unknown (the data
+	// does not determine it), under_investigation or potential (only another
+	// vendor's data suggests it).
 	Status   string   `json:"status"`
 	Platform string   `json:"platform,omitempty"`
 	Arch     string   `json:"arch,omitempty"`
