@@ -211,6 +211,9 @@ func (f *Fetcher) unfixedRPM(ctx context.Context, d *Dataset, distro, major stri
 		}
 		d.Window = "errata, and what SUSE lists as fixed or as affected with no released fix"
 	case "rocky":
+		if err := f.rockyUpdateInfo(ctx, d, major); err != nil {
+			d.Gaps = append(d.Gaps, "Rocky Linux's repository errata could not be read, and the OSV export is missing advisories")
+		}
 		if err := f.rockyInvestigating(ctx, d, major); err != nil {
 			d.Gaps = append(d.Gaps, "Rocky Linux's list of CVEs under investigation could not be read, so "+fixedOnly)
 			return

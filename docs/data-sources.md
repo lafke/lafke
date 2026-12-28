@@ -28,6 +28,7 @@ its data.
 | Alpine secdb | Alpine Linux | Allowed | CC BY-SA 4.0 | [license.txt](https://secdb.alpinelinux.org/license.txt) |
 | AlmaLinux errata, from OSV | AlmaLinux OS Foundation | Allowed | MIT | [OSV data sources](https://google.github.io/osv.dev/data/) |
 | Rocky Linux errata, from OSV | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/); OSV lists it as BSD |
+| Rocky Linux repository errata (`updateinfo.xml`) | RESF | Allowed | CC BY 4.0 | The `rights` element of each entry in the file |
 | Rocky Linux CVE Tracker API | RESF | Allowed | CC BY 4.0 | [errata.rockylinux.org](https://errata.rockylinux.org/). About 100 requests a minute; read 100 rows at a time |
 | Red Hat OVAL, including unpatched | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
 | Red Hat advisories, from OSV | Red Hat | Allowed | CC BY 4.0 | [Security data](https://access.redhat.com/security/data) |
@@ -73,6 +74,7 @@ schedule.
 | Ubuntu, from OSV | Not stated | Fixed, open, priority | |
 | Alpine secdb | Not stated | Fixed only | |
 | AlmaLinux, Rocky Linux, Red Hat errata, from OSV | Not stated | Fixed only | |
+| Rocky Linux repository errata | With each repository compose | Fixed only | |
 | Rocky Linux tracker | Not stated | Under investigation | |
 | Red Hat OVAL and CSAF VEX | Not stated | Affected, will not fix, fix deferred, out of support, under investigation | |
 | openSUSE errata, from OSV | Not stated | Fixed only | |

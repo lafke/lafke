@@ -86,6 +86,11 @@ func TestRockyUnderInvestigation(t *testing.T) {
 	web := &feeds{bodies: map[string]string{bucket + "Rocky%20Linux/all.zip": errata,
 		tracker + "1": page("3", row("CVE-2026-1", "openssl", "under_investigation"), row("CVE-2026-2", "curl", "not_shipped")),
 		tracker + "2": page("3", row("CVE-2026-3", "tar", "under_investigation"))}}
+	for _, repo := range []string{"BaseOS", "AppStream", "CRB"} {
+		base := "https://download.rockylinux.org/pub/rocky/9/" + repo + "/x86_64/os/"
+		web.bodies[base+"repodata/repomd.xml"] = `<repomd><data type="updateinfo"><location href="repodata/updateinfo.xml.gz"/></data></repomd>`
+		web.bodies[base+"repodata/updateinfo.xml.gz"] = gz(`<updates><update type="bugfix"><id>RLBA-2026:2</id></update></updates>`)
+	}
 	d, err := fetcher(web).Fetch(context.Background(), "rocky:9", nil)
 	if err != nil {
 		t.Fatal(err)
