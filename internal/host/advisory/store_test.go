@@ -54,6 +54,28 @@ func TestStoreKeepsOnePreviousCopyAndRollsBack(t *testing.T) {
 	}
 }
 
+// Windows does not replace a file that is open, so a rollback waits for its reader.
+func TestRollbackWaitsForAReader(t *testing.T) {
+	store := advisory.Store{Dir: t.TempDir()}
+	for _, cve := range []string{"CVE-1", "CVE-2"} {
+		if err := store.Save(kevDataset(now, cve)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	reader, err := os.Open(filepath.Join(store.Dir, "kev.manifest.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	released := time.AfterFunc(200*time.Millisecond, func() { reader.Close() })
+	defer released.Stop()
+	if _, err := store.Rollback("kev"); err != nil {
+		t.Fatal(err)
+	}
+	if d, err := store.Load("kev"); err != nil || d.KEV[0] != "CVE-1" {
+		t.Fatalf("%v %v", d.KEV, err)
+	}
+}
+
 func TestAManifestCannotPointOutsideTheStore(t *testing.T) {
 	store := advisory.Store{Dir: t.TempDir()}
 	manifest := `{"schema":1,"id":"kev","current":{"file":"../../etc/passwd","sha256":"00"}}`
