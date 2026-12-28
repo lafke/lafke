@@ -121,6 +121,13 @@ type VEX struct {
 	Statement     string `json:"statement,omitempty"`
 	Document      string `json:"document"`
 	Note          string `json:"note,omitempty"`
+	// Verification says how the author was established: public-key,
+	// sigstore-keyless or unsigned-local. Signer and DocumentDigest identify what
+	// was verified, and Timestamp is the statement's own date.
+	Verification   string `json:"verification,omitempty"`
+	Signer         string `json:"signer,omitempty"`
+	DocumentDigest string `json:"documentDigest,omitempty"`
+	Timestamp      string `json:"timestamp,omitempty"`
 }
 
 type Report struct {

@@ -134,27 +134,71 @@ status before treating a document as complete.
 
 ## VEX
 
+A VEX document can accept a finding only when Lafke can establish who wrote it. The
+author named inside the file is not evidence.
+
 ```bash
-lafke host --vex vendor.openvex.json --vex-author "Example Vendor"
+lafke host --vex vendor.openvex.json --vex-trust vex-trust.yaml
+lafke host --vex local.openvex.json --vex-unsigned-author "Example Team"
 ```
 
 `--vex` applies an OpenVEX or CycloneDX VEX file. It works with `lafke host`,
 `artifact`, `rootfs` and `container --scanner native`.
 
-A finding is marked accepted, and stays in the report, only when all of this holds:
+### Signed documents
 
-- the document's author is one you named with `--vex-author`
+The trust file binds each author to the signer that author's documents must carry:
+
+```yaml
+schema: 1
+# trustedRoot: trusted_root.json   # for keyless signatures without TUF access
+issuers:
+  - author: Example Vendor
+    publicKey: vendor.pub          # a PEM public key, such as cosign.pub
+    products: ["pkg:deb/debian/"]  # optional: what this issuer may speak about
+    maxAgeDays: 365                # optional: ignore older statements
+  - author: Example Project
+    identity: https://github.com/example/project/.github/workflows/vex.yml@refs/heads/main
+    oidcIssuer: https://token.actions.githubusercontent.com
+```
+
+The signature is read from a file beside the document:
+
+| File | Made with | Signer |
+|---|---|---|
+| `<document>.sigstore.json` | `cosign sign-blob --bundle <document>.sigstore.json <document>` | public key or keyless identity |
+| `<document>.sig` | `cosign sign-blob --key cosign.key --new-bundle-format=false --output-signature <document>.sig <document>` | public key |
+
+- Keyless signatures need a certificate timestamp and a transparency log entry, and
+  match the identity and OIDC issuer exactly. The trusted root comes from Sigstore's TUF
+  repository, which needs the network, or from `trustedRoot`, which does not.
+- Public key signatures are verified against the key alone. No transparency log is
+  consulted, so a revoked key has to be removed from the trust file.
+- A signature that does not verify for the author's signer stops the scan with an error.
+  In-toto attestations of a VEX document are not read.
+
+### Unsigned documents
+
+`--vex-unsigned-author` accepts unsigned documents of one author on your authority. The
+report records them as `unsigned-local`. It does not excuse a bad signature from an
+author in the trust file.
+
+Both settings come from the command line only. Nothing in a scanned project can grant trust.
+
+### When a finding is accepted
+
+The finding stays in the report, marked suppressed, only when all of this holds:
+
+- the document is verified or accepted as above, and within the issuer's limits
 - the statement names one of the finding's CVE or advisory IDs
 - it names the package URL of every installed package behind the finding, with the
   exact version; qualifiers such as `arch` must match
 - the status is `fixed`, or `not_affected` with a justification
 
-A newer statement replaces an older one. Trusted statements with the same date that
-disagree leave the finding open. Other statements are shown on the finding with the
-reason they were not applied.
-
-Signatures are not verified. The author is what the file says, so only pass files
-you obtained from that author.
+A newer statement replaces an older one. Applied statements with the same date that
+disagree leave the finding open. Every other statement is shown on the finding with the
+reason it was not applied, and changes nothing about `--fail-on`. Each shown statement
+records the author, verification method, signer, document digest and statement date.
 
 ## Remediation plan
 
@@ -212,6 +256,12 @@ depends on what you update.
 Only `fixed` and `open` state that the system is affected, and only those reach a
 `--fail-on` threshold above `info`. No finding for a CVE does not mean the system is
 unaffected: read `scan.checks` and each dataset's `coverage`.
+
+A CVE record can contradict itself: a version range with no lower bound beside a
+description that names features "of 3.14 and later". Lafke reports the releases before
+the feature as `unknown`, with that reason, and settles for neither statement.
+CVE-2026-5713 on Python 3.12 is one such record: Debian lists only Python 3.14, and Red
+Hat lists 3.9 to 3.12 as deferred.
 
 For rpm systems, unfixed lists name other packages than errata do. An erratum whose fix is
 installed settles its CVE. Kernel entries apply to the running kernel only.

@@ -102,7 +102,7 @@ could not be checked.`,
 			if sbomFormat && (newOnly || prioritize || vulnerabilities || misconfigurations) {
 				return opErr(fmt.Errorf("--format %s writes every component and vulnerability; it takes no filtering flags", format))
 			}
-			documents, err := statements.load()
+			documents, err := statements.load(opts)
 			if err != nil {
 				return opErr(err)
 			}
@@ -132,7 +132,7 @@ could not be checked.`,
 				}
 				report = exceptions.Apply(report, accepted, time.Now().UTC())
 			}
-			report = applyVEX(report, inv, documents, statements.authors)
+			report = applyVEX(report, inv, documents)
 			// Gaps are judged on the whole scan, before anything is filtered out.
 			complete := report
 			if newOnly {

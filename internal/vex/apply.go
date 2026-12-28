@@ -1,6 +1,7 @@
 package vex
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -38,6 +39,16 @@ type Received struct {
 	Name   string
 	Author string
 	Claims []Claim
+
+	// Verification is how the author was established; empty means it was not, and
+	// Reason says why. Read leaves both empty.
+	Verification, Reason string
+	// Signer and Digest identify who signed which bytes, for the report.
+	Signer, Digest string
+	// Products, when set, are the package URL prefixes the author may speak about.
+	Products []string
+	// NotBefore, when set, is the oldest statement that is applied.
+	NotBefore time.Time
 }
 
 var cdxStates = map[string]string{
@@ -206,15 +217,14 @@ func covers(product, installed string) bool {
 	return true
 }
 
-// Apply records on each finding what a trusted author states about it. packages
+// Apply records on each finding what a verified author states about it. packages
 // lists the package URLs behind a finding. A finding is suppressed, never removed,
 // and only when every one of those packages is stated not_affected or fixed by
 // version, with a reason for not_affected. The newest statement wins; statements
 // of the same age that disagree leave the finding open.
 //
-// Signatures are not checked: the author is what the document says, so only
-// documents obtained from that author should be given.
-func Apply(report finding.Report, packages func(finding.Finding) []string, documents []Received, trusted []string) finding.Report {
+// Only documents whose author Open established are applied; the rest are recorded.
+func Apply(report finding.Report, packages func(finding.Finding) []string, documents []Received) finding.Report {
 	out := report
 	out.Findings = slices.Clone(report.Findings)
 	for i := range out.Findings {
@@ -235,10 +245,18 @@ func Apply(report finding.Report, packages func(finding.Finding) []string, docum
 						!slices.ContainsFunc(c.Products, func(p string) bool { return covers(p, product) }) {
 						continue
 					}
-					v := &finding.VEX{Status: c.Status, Author: d.Author, Justification: c.Justification, Statement: c.Detail, Document: d.Name}
+					v := &finding.VEX{Status: c.Status, Author: d.Author, Justification: c.Justification, Statement: c.Detail, Document: d.Name,
+						Verification: d.Verification, Signer: d.Signer, DocumentDigest: d.Digest}
+					if !c.Time.IsZero() {
+						v.Timestamp = c.Time.UTC().Format(time.RFC3339)
+					}
 					switch {
-					case !slices.Contains(trusted, d.Author):
-						v.Note = "not applied: the author is not one of --vex-author"
+					case d.Verification == "":
+						v.Note = "not applied: " + cmp.Or(d.Reason, "the document was not verified")
+					case len(d.Products) > 0 && !slices.ContainsFunc(d.Products, func(p string) bool { return strings.HasPrefix(product, p) }):
+						v.Note = "not applied: the issuer is not trusted for this product"
+					case !d.NotBefore.IsZero() && c.Time.Before(d.NotBefore):
+						v.Note = "not applied: the statement is older than the issuer's maxAgeDays"
 					case !slices.Contains([]string{StatusNotAffected, StatusAffected, StatusFixed, StatusUnderInvestigation}, c.Status):
 						v.Note = "not applied: unknown status"
 					case c.Status == StatusNotAffected && c.Detail == "" && c.Justification == "":

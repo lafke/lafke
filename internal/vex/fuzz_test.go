@@ -15,11 +15,12 @@ func FuzzRead(f *testing.F) {
 	report := finding.New("host", []finding.Finding{{ID: "x", Advisory: &finding.Advisory{IDs: []string{"CVE-2026-0001"}}}})
 	f.Fuzz(func(t *testing.T, raw []byte) {
 		d, err := vex.Read("v", bytes.NewReader(raw))
+		d.Verification = vex.VerificationUnsigned
 		if err != nil {
 			return
 		}
 		got := vex.Apply(report, func(finding.Finding) []string { return []string{"pkg:deb/debian/openssl@3.5.1-1"} },
-			[]vex.Received{d}, []string{"Vendor", d.Author})
+			[]vex.Received{d})
 		if len(got.Findings) != 1 {
 			t.Fatal("finding removed")
 		}

@@ -101,6 +101,18 @@
             },
             "note": {
               "type": "string"
+            },
+            "verification": {
+              "enum": ["public-key", "sigstore-keyless", "unsigned-local"]
+            },
+            "signer": {
+              "type": "string"
+            },
+            "documentDigest": {
+              "type": "string"
+            },
+            "timestamp": {
+              "type": "string"
             }
           }
         },

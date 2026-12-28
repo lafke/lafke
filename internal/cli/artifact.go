@@ -76,7 +76,7 @@ func runFileScan(cmd *cobra.Command, opts *options, failOn string, statements ve
 	if _, err := hostNetwork(opts); err != nil {
 		return err
 	}
-	documents, err := statements.load()
+	documents, err := statements.load(opts)
 	if err != nil {
 		return opErr(err)
 	}
@@ -95,7 +95,7 @@ func runFileScan(cmd *cobra.Command, opts *options, failOn string, statements ve
 		}
 		report = exceptions.Apply(report, accepted, time.Now().UTC())
 	}
-	report = applyVEX(report, inv, documents, statements.authors)
+	report = applyVEX(report, inv, documents)
 	if err := writeObservedScan(cmd.OutOrStdout(), report, inv, opts.format, toolVersion(cmd)); err != nil {
 		return opErr(err)
 	}

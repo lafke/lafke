@@ -2,54 +2,66 @@ package cli
 
 import (
 	"errors"
-	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
+	"time"
 
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/host/inventory"
+	"github.com/lafke/lafke/internal/signature"
 	"github.com/lafke/lafke/internal/vex"
+	p "github.com/lafke/lafke/pkg/policy"
 	"github.com/spf13/cobra"
 )
 
 // vexInput is the received VEX documents a scan applies.
 type vexInput struct {
-	files, authors []string
+	files, unsigned []string
+	trust           string
 }
 
 func (v *vexInput) flags(cmd *cobra.Command) {
 	cmd.Flags().StringArrayVar(&v.files, "vex", nil, "apply an OpenVEX or CycloneDX VEX file (repeatable)")
-	cmd.Flags().StringArrayVar(&v.authors, "vex-author", nil, "author whose VEX statements are trusted (repeatable)")
+	cmd.Flags().StringVar(&v.trust, "vex-trust", "", "file naming who must have signed each VEX author's documents")
+	cmd.Flags().StringArrayVar(&v.unsigned, "vex-unsigned-author", nil, "accept unsigned VEX documents of this author, on your own authority (repeatable)")
 }
 
-func (v vexInput) load() ([]vex.Received, error) {
+func (v vexInput) given() bool { return len(v.files) > 0 || len(v.unsigned) > 0 || v.trust != "" }
+
+func (v vexInput) load(opts *options) ([]vex.Received, error) {
 	if len(v.files) == 0 {
-		if len(v.authors) > 0 {
-			return nil, errors.New("--vex-author needs --vex")
+		if v.given() {
+			return nil, errors.New("--vex-trust and --vex-unsigned-author need --vex")
 		}
 		return nil, nil
 	}
-	if len(v.authors) == 0 || slices.Contains(v.authors, "") {
-		return nil, errors.New("--vex needs --vex-author: say whose statements to trust")
+	if v.trust == "" && len(v.unsigned) == 0 || slices.Contains(v.unsigned, "") {
+		return nil, errors.New("--vex needs --vex-trust, or --vex-unsigned-author for documents without a signature")
 	}
-	var out []vex.Received
-	for _, path := range v.files {
-		f, err := os.Open(path)
-		if err != nil {
+	var trust vex.Trust
+	if v.trust != "" {
+		var err error
+		if trust, err = vex.LoadTrust(v.trust); err != nil {
 			return nil, err
 		}
-		d, err := vex.Read(filepath.Base(path), f)
-		f.Close()
+	}
+	trust.Unsigned = v.unsigned
+	net, err := hostNetwork(opts)
+	if err != nil {
+		return nil, err
+	}
+	verifier := signature.Verifier{Root: signature.Trusted(trust.TrustedRoot, net.ResolvedMode() == p.ModeOffline)}
+	var out []vex.Received
+	for _, path := range v.files {
+		d, err := vex.Open(path, trust, verifier, time.Now())
 		if err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
+			return nil, err
 		}
 		out = append(out, d)
 	}
 	return out, nil
 }
 
-func applyVEX(report finding.Report, inv inventory.Inventory, documents []vex.Received, authors []string) finding.Report {
+func applyVEX(report finding.Report, inv inventory.Inventory, documents []vex.Received) finding.Report {
 	if len(documents) == 0 {
 		return report
 	}
@@ -58,11 +70,11 @@ func applyVEX(report finding.Report, inv inventory.Inventory, documents []vex.Re
 		for _, c := range inv.Components {
 			a := f.Advisory
 			if (c.Name == a.Component || c.SourceName() == a.Component) && (c.Version == a.Installed || c.Upstream() == a.Installed) {
-				if p := inventory.PURL(c, inv.OS); !slices.Contains(out, p) {
-					out = append(out, p)
+				if purl := inventory.PURL(c, inv.OS); !slices.Contains(out, purl) {
+					out = append(out, purl)
 				}
 			}
 		}
 		return out
-	}, documents, authors)
+	}, documents)
 }

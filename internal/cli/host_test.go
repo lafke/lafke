@@ -289,9 +289,9 @@ func TestHostAppliesVEXWithoutRemovingFindings(t *testing.T) {
 		t.Fatal(err)
 	}
 	if _, code := status(t, "host", "--vex", path); code == 0 {
-		t.Error("--vex accepted without --vex-author")
+		t.Error("--vex accepted without a trust setting")
 	}
-	out, _ := status(t, "host", "--vex", path, "--vex-author", "Vendor", "--format", "json")
+	out, _ := status(t, "host", "--vex", path, "--vex-unsigned-author", "Vendor", "--format", "json")
 	if err := schemas.Validate("host-report.schema.json", []byte(out)); err != nil {
 		t.Error(err)
 	}

@@ -46,7 +46,11 @@ func TestApply(t *testing.T) {
 		if packages == nil {
 			packages = []string{installed}
 		}
-		got := vex.Apply(base, func(finding.Finding) []string { return packages }, []vex.Received{d}, []string{tc.trusted})
+		d.Verification = ""
+		if tc.trusted == d.Author {
+			d.Verification = vex.VerificationUnsigned
+		}
+		got := vex.Apply(base, func(finding.Finding) []string { return packages }, []vex.Received{d})
 		if len(got.Findings) != 1 {
 			t.Fatalf("%s: finding removed", name)
 		}
@@ -67,6 +71,7 @@ func TestApplyNewestAndConflict(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
+		d.Verification = vex.VerificationUnsigned
 		return d
 	}
 	report := finding.New("host", []finding.Finding{{ID: "x", Advisory: &finding.Advisory{IDs: []string{"CVE-2026-0001"}}}})
@@ -80,7 +85,7 @@ func TestApplyNewestAndConflict(t *testing.T) {
 		"same date disagrees":   {[]vex.Received{read("not_affected", "2026-01-01"), read("affected", "2026-01-01")}, false},
 		"other order disagrees": {[]vex.Received{read("affected", "2026-01-01"), read("not_affected", "2026-01-01")}, false},
 	} {
-		got := vex.Apply(report, packages, tc.documents, []string{"Vendor"})
+		got := vex.Apply(report, packages, tc.documents)
 		if (got.Findings[0].Suppressed != nil) != tc.suppress {
 			t.Errorf("%s: %+v", name, got.Findings[0].VEX)
 		}
@@ -94,8 +99,9 @@ func TestReadCycloneDXAndRejects(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	d.Verification = vex.VerificationUnsigned
 	report := finding.New("artifact", []finding.Finding{{ID: "x", Advisory: &finding.Advisory{IDs: []string{"CVE-1"}}}})
-	got := vex.Apply(report, func(finding.Finding) []string { return []string{"pkg:npm/x@1.0.0"} }, []vex.Received{d}, []string{"Vendor"})
+	got := vex.Apply(report, func(finding.Finding) []string { return []string{"pkg:npm/x@1.0.0"} }, []vex.Received{d})
 	if got.Findings[0].Suppressed == nil {
 		t.Errorf("%+v", got.Findings[0].VEX)
 	}

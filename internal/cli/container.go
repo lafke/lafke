@@ -56,7 +56,7 @@ extracting anything. Advisories come from the local database (lafke host db upda
 			if platform != "" {
 				return opErr(fmt.Errorf("--platform needs --scanner native"))
 			}
-			if len(statements.files)+len(statements.authors) > 0 {
+			if statements.given() {
 				return opErr(fmt.Errorf("--vex needs --scanner native"))
 			}
 		default:
