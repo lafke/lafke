@@ -18,6 +18,7 @@ import (
 	"io"
 	"os"
 	"runtime"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,6 +38,8 @@ type testCase struct {
 	CVE        string                       `json:"cve"`
 	Want       string                       `json:"want"`
 	Data       map[string][]advisory.Record `json:"data"`
+	// Releases are the macOS releases the case takes as published.
+	Releases []advisory.Release `json:"releases,omitempty"`
 }
 
 const (
@@ -112,7 +115,7 @@ func (s score) print(w io.Writer) {
 func verdict(c testCase, load matcher.Loader, now time.Time) string {
 	r := matcher.Match(inventory.Inventory{OS: c.OS, Components: c.Components}, load, now)
 	for _, f := range r.Findings {
-		if f.ID == "known-vulnerability:"+c.CVE {
+		if f.ID == "known-vulnerability:"+c.CVE || f.Advisory != nil && slices.Contains(f.Advisory.IDs, c.CVE) {
 			return vulnerable
 		}
 		if f.ID == "host:undetermined:"+c.CVE {
@@ -145,7 +148,7 @@ func evaluate(w io.Writer, db string) error {
 			if !ok {
 				return advisory.Dataset{}, advisory.ErrMissing
 			}
-			return advisory.Dataset{ID: id, FetchedAt: now, Records: records}, nil
+			return advisory.Dataset{ID: id, FetchedAt: now, Records: records, Releases: c.Releases}, nil
 		}
 		if db != "" {
 			// A case about missing data says nothing about a real database, and one

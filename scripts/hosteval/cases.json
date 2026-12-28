@@ -1431,5 +1431,1338 @@
     }
    ]
   }
+ },
+ {
+  "name": "maven log4j vulnerable",
+  "source": "https://logging.apache.org/security.html",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "maven",
+    "name": "org.apache.logging.log4j:log4j-core",
+    "version": "2.14.1",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44228",
+  "want": "vulnerable",
+  "data": {
+   "osv:maven": [
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.3.1",
+     "in": "2.0-beta9"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.12.2",
+     "in": "2.4"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.15.0",
+     "in": "2.13.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "maven log4j java 7 line vulnerable",
+  "source": "https://logging.apache.org/security.html",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "maven",
+    "name": "org.apache.logging.log4j:log4j-core",
+    "version": "2.12.1",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44228",
+  "want": "vulnerable",
+  "data": {
+   "osv:maven": [
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.3.1",
+     "in": "2.0-beta9"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.12.2",
+     "in": "2.4"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.15.0",
+     "in": "2.13.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "maven log4j backported fix",
+  "source": "https://logging.apache.org/security.html",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "maven",
+    "name": "org.apache.logging.log4j:log4j-core",
+    "version": "2.12.2",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44228",
+  "want": "fixed",
+  "data": {
+   "osv:maven": [
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.3.1",
+     "in": "2.0-beta9"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.12.2",
+     "in": "2.4"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.15.0",
+     "in": "2.13.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "maven log4j fixed",
+  "source": "https://logging.apache.org/security.html",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "maven",
+    "name": "org.apache.logging.log4j:log4j-core",
+    "version": "2.15.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44228",
+  "want": "fixed",
+  "data": {
+   "osv:maven": [
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.3.1",
+     "in": "2.0-beta9"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.12.2",
+     "in": "2.4"
+    },
+    {
+     "p": "org.apache.logging.log4j:log4j-core",
+     "id": "CVE-2021-44228",
+     "st": "fixed",
+     "fx": "2.15.0",
+     "in": "2.13.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi django vulnerable",
+  "source": "https://www.djangoproject.com/weblog/2023/nov/01/security-releases/",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "django",
+    "version": "4.2.6",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-46695",
+  "want": "vulnerable",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "3.2.23",
+     "in": "3.2"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.1.13",
+     "in": "4.1"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.2.7",
+     "in": "4.2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi django fixed",
+  "source": "https://www.djangoproject.com/weblog/2023/nov/01/security-releases/",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "django",
+    "version": "4.2.7",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-46695",
+  "want": "fixed",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "3.2.23",
+     "in": "3.2"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.1.13",
+     "in": "4.1"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.2.7",
+     "in": "4.2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi django backported fix",
+  "source": "https://www.djangoproject.com/weblog/2023/nov/01/security-releases/",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "django",
+    "version": "3.2.23",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-46695",
+  "want": "fixed",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "3.2.23",
+     "in": "3.2"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.1.13",
+     "in": "4.1"
+    },
+    {
+     "p": "django",
+     "id": "CVE-2023-46695",
+     "st": "fixed",
+     "fx": "4.2.7",
+     "in": "4.2"
+    }
+   ]
+  }
+ },
+ {
+  "name": "golang x/net vulnerable",
+  "source": "https://pkg.go.dev/vuln/GO-2023-2102",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "golang",
+    "name": "golang.org/x/net",
+    "version": "v0.16.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-39325",
+  "want": "vulnerable",
+  "data": {
+   "osv:golang": [
+    {
+     "p": "golang.org/x/net",
+     "id": "CVE-2023-39325",
+     "st": "fixed",
+     "fx": "0.17.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "golang x/net fixed",
+  "source": "https://pkg.go.dev/vuln/GO-2023-2102",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "golang",
+    "name": "golang.org/x/net",
+    "version": "v0.17.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-39325",
+  "want": "fixed",
+  "data": {
+   "osv:golang": [
+    {
+     "p": "golang.org/x/net",
+     "id": "CVE-2023-39325",
+     "st": "fixed",
+     "fx": "0.17.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "npm lodash vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-23337",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "npm",
+    "name": "lodash",
+    "version": "4.17.20",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-23337",
+  "want": "vulnerable",
+  "data": {
+   "osv:npm": [
+    {
+     "p": "lodash",
+     "id": "CVE-2021-23337",
+     "st": "fixed",
+     "fx": "4.17.21"
+    }
+   ]
+  }
+ },
+ {
+  "name": "npm lodash fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-23337",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "npm",
+    "name": "lodash",
+    "version": "4.17.21",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-23337",
+  "want": "fixed",
+  "data": {
+   "osv:npm": [
+    {
+     "p": "lodash",
+     "id": "CVE-2021-23337",
+     "st": "fixed",
+     "fx": "4.17.21"
+    }
+   ]
+  }
+ },
+ {
+  "name": "npm minimist vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-44906",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "npm",
+    "name": "minimist",
+    "version": "1.2.5",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44906",
+  "want": "vulnerable",
+  "data": {
+   "osv:npm": [
+    {
+     "p": "minimist",
+     "id": "CVE-2021-44906",
+     "st": "fixed",
+     "fx": "1.2.6",
+     "in": "1.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "npm minimist fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-44906",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "npm",
+    "name": "minimist",
+    "version": "1.2.6",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-44906",
+  "want": "fixed",
+  "data": {
+   "osv:npm": [
+    {
+     "p": "minimist",
+     "id": "CVE-2021-44906",
+     "st": "fixed",
+     "fx": "1.2.6",
+     "in": "1.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi requests vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2023-32681",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "requests",
+    "version": "2.30.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-32681",
+  "want": "vulnerable",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "requests",
+     "id": "CVE-2023-32681",
+     "st": "fixed",
+     "fx": "2.31.0",
+     "in": "2.3.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi requests fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2023-32681",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "requests",
+    "version": "2.31.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-32681",
+  "want": "fixed",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "requests",
+     "id": "CVE-2023-32681",
+     "st": "fixed",
+     "fx": "2.31.0",
+     "in": "2.3.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "pypi requests older than the flaw",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2023-32681",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "pypi",
+    "name": "requests",
+    "version": "2.2.1",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-32681",
+  "want": "fixed",
+  "data": {
+   "osv:pypi": [
+    {
+     "p": "requests",
+     "id": "CVE-2023-32681",
+     "st": "fixed",
+     "fx": "2.31.0",
+     "in": "2.3.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "composer guzzle vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2022-31090",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "composer",
+    "name": "guzzlehttp/guzzle",
+    "version": "7.4.4",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2022-31090",
+  "want": "vulnerable",
+  "data": {
+   "osv:composer": [
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "6.5.8"
+    },
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "7.4.5",
+     "in": "7.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "composer guzzle fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2022-31090",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "composer",
+    "name": "guzzlehttp/guzzle",
+    "version": "7.4.5",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2022-31090",
+  "want": "fixed",
+  "data": {
+   "osv:composer": [
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "6.5.8"
+    },
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "7.4.5",
+     "in": "7.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "composer guzzle backported fix",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2022-31090",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "composer",
+    "name": "guzzlehttp/guzzle",
+    "version": "6.5.8",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2022-31090",
+  "want": "fixed",
+  "data": {
+   "osv:composer": [
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "6.5.8"
+    },
+    {
+     "p": "guzzlehttp/guzzle",
+     "id": "CVE-2022-31090",
+     "st": "fixed",
+     "fx": "7.4.5",
+     "in": "7.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "gem rack vulnerable",
+  "source": "https://github.com/rack/rack/blob/v2.2.6.4/CHANGELOG.md",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "gem",
+    "name": "rack",
+    "version": "2.2.6.3",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-27539",
+  "want": "vulnerable",
+  "data": {
+   "osv:gem": [
+    {
+     "p": "rack",
+     "id": "CVE-2023-27539",
+     "st": "fixed",
+     "fx": "2.2.6.4",
+     "in": "2.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "gem rack fixed",
+  "source": "https://github.com/rack/rack/blob/v2.2.6.4/CHANGELOG.md",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "gem",
+    "name": "rack",
+    "version": "2.2.6.4",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-27539",
+  "want": "fixed",
+  "data": {
+   "osv:gem": [
+    {
+     "p": "rack",
+     "id": "CVE-2023-27539",
+     "st": "fixed",
+     "fx": "2.2.6.4",
+     "in": "2.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "npm package named rack is not the gem",
+  "source": "https://github.com/rack/rack/blob/v2.2.6.4/CHANGELOG.md",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "npm",
+    "name": "rack",
+    "version": "2.2.6.3",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2023-27539",
+  "want": "fixed",
+  "data": {
+   "osv:npm": []
+  }
+ },
+ {
+  "name": "nuget newtonsoft vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-21907",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "nuget",
+    "name": "Newtonsoft.Json",
+    "version": "12.0.3",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2024-21907",
+  "want": "vulnerable",
+  "data": {
+   "osv:nuget": [
+    {
+     "p": "newtonsoft.json",
+     "id": "CVE-2024-21907",
+     "st": "fixed",
+     "fx": "13.0.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "nuget newtonsoft fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-21907",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "nuget",
+    "name": "Newtonsoft.Json",
+    "version": "13.0.1",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2024-21907",
+  "want": "fixed",
+  "data": {
+   "osv:nuget": [
+    {
+     "p": "newtonsoft.json",
+     "id": "CVE-2024-21907",
+     "st": "fixed",
+     "fx": "13.0.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "cargo smallvec vulnerable",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-25900",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "cargo",
+    "name": "smallvec",
+    "version": "1.6.0",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-25900",
+  "want": "vulnerable",
+  "data": {
+   "osv:cargo": [
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "0.6.14"
+    },
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "1.6.1",
+     "in": "1.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "cargo smallvec fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-25900",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "cargo",
+    "name": "smallvec",
+    "version": "1.6.1",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-25900",
+  "want": "fixed",
+  "data": {
+   "osv:cargo": [
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "0.6.14"
+    },
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "1.6.1",
+     "in": "1.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "cargo smallvec backported fix",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2021-25900",
+  "os": {
+   "family": "linux",
+   "id": "debian",
+   "version": "12",
+   "codename": "bookworm",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "library",
+    "ecosystem": "cargo",
+    "name": "smallvec",
+    "version": "0.6.14",
+    "evidence": "package metadata"
+   }
+  ],
+  "cve": "CVE-2021-25900",
+  "want": "fixed",
+  "data": {
+   "osv:cargo": [
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "0.6.14"
+    },
+    {
+     "p": "smallvec",
+     "id": "CVE-2021-25900",
+     "st": "fixed",
+     "fx": "1.6.1",
+     "in": "1.0.0"
+    }
+   ]
+  }
+ },
+ {
+  "name": "rhel openssh vulnerable",
+  "source": "https://access.redhat.com/errata/RHSA-2024:4312",
+  "os": {
+   "family": "linux",
+   "id": "rhel",
+   "version": "9.4",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "8.7p1-38.el9",
+    "source": "openssh",
+    "sourceVersion": "8.7p1-38.el9",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "rhel:9": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "8.7p1-38.el9_4.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "rhel openssh backported fix",
+  "source": "https://access.redhat.com/errata/RHSA-2024:4312",
+  "os": {
+   "family": "linux",
+   "id": "rhel",
+   "version": "9.4",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "8.7p1-38.el9_4.1",
+    "source": "openssh",
+    "sourceVersion": "8.7p1-38.el9_4.1",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "rhel:9": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "8.7p1-38.el9_4.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "rhel openssh from another vendor",
+  "source": "https://access.redhat.com/errata/RHSA-2024:4312",
+  "os": {
+   "family": "linux",
+   "id": "rhel",
+   "version": "9.4",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "8.7p1-38.el9",
+    "source": "openssh",
+    "sourceVersion": "8.7p1-38.el9",
+    "evidence": "rpm",
+    "foreign": true
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "unknown",
+  "data": {
+   "rhel:9": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "8.7p1-38.el9_4.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "opensuse-leap openssh vulnerable",
+  "source": "https://www.suse.com/security/cve/CVE-2024-6387.html",
+  "os": {
+   "family": "linux",
+   "id": "opensuse-leap",
+   "version": "15.6",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "9.6p1-150600.4.1",
+    "source": "openssh",
+    "sourceVersion": "9.6p1-150600.4.1",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "vulnerable",
+  "data": {
+   "opensuse:15.6": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.6p1-150600.6.3.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "opensuse-leap openssh fixed",
+  "source": "https://www.suse.com/security/cve/CVE-2024-6387.html",
+  "os": {
+   "family": "linux",
+   "id": "opensuse-leap",
+   "version": "15.6",
+   "arch": "amd64"
+  },
+  "components": [
+   {
+    "kind": "system-package",
+    "ecosystem": "rpm",
+    "name": "openssh",
+    "version": "9.6p1-150600.6.3.1",
+    "source": "openssh",
+    "sourceVersion": "9.6p1-150600.6.3.1",
+    "evidence": "rpm"
+   }
+  ],
+  "cve": "CVE-2024-6387",
+  "want": "fixed",
+  "data": {
+   "opensuse:15.6": [
+    {
+     "p": "openssh",
+     "id": "CVE-2024-6387",
+     "st": "fixed",
+     "fx": "9.6p1-150600.6.3.1"
+    }
+   ]
+  }
+ },
+ {
+  "name": "macos sonoma before the fix",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-23225",
+  "os": {
+   "family": "darwin",
+   "id": "macos",
+   "version": "14.3",
+   "arch": "arm64"
+  },
+  "components": [],
+  "cve": "CVE-2024-23225",
+  "want": "vulnerable",
+  "releases": [
+   {
+    "version": "13.6.5",
+    "date": "2024-03-07"
+   },
+   {
+    "version": "14.4",
+    "date": "2024-03-07"
+   }
+  ],
+  "data": {
+   "cve": [
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "13.6.5"
+    },
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "14.4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "macos sonoma fixed",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-23225",
+  "os": {
+   "family": "darwin",
+   "id": "macos",
+   "version": "14.4",
+   "arch": "arm64"
+  },
+  "components": [],
+  "cve": "CVE-2024-23225",
+  "want": "fixed",
+  "releases": [
+   {
+    "version": "13.6.5",
+    "date": "2024-03-07"
+   },
+   {
+    "version": "14.4",
+    "date": "2024-03-07"
+   }
+  ],
+  "data": {
+   "cve": [
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "13.6.5"
+    },
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "14.4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "macos ventura before the fix",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-23225",
+  "os": {
+   "family": "darwin",
+   "id": "macos",
+   "version": "13.6.4",
+   "arch": "arm64"
+  },
+  "components": [],
+  "cve": "CVE-2024-23225",
+  "want": "vulnerable",
+  "releases": [
+   {
+    "version": "13.6.5",
+    "date": "2024-03-07"
+   },
+   {
+    "version": "14.4",
+    "date": "2024-03-07"
+   }
+  ],
+  "data": {
+   "cve": [
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "13.6.5"
+    },
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "14.4"
+    }
+   ]
+  }
+ },
+ {
+  "name": "macos ventura backported fix",
+  "source": "https://cveawg.mitre.org/api/cve/CVE-2024-23225",
+  "os": {
+   "family": "darwin",
+   "id": "macos",
+   "version": "13.6.5",
+   "arch": "arm64"
+  },
+  "components": [],
+  "cve": "CVE-2024-23225",
+  "want": "fixed",
+  "releases": [
+   {
+    "version": "13.6.5",
+    "date": "2024-03-07"
+   },
+   {
+    "version": "14.4",
+    "date": "2024-03-07"
+   }
+  ],
+  "data": {
+   "cve": [
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "13.6.5"
+    },
+    {
+     "p": "macos",
+     "id": "CVE-2024-23225",
+     "st": "fixed",
+     "fx": "14.4"
+    }
+   ]
+  }
  }
 ]
