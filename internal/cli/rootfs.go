@@ -12,6 +12,7 @@ import (
 	"github.com/lafke/lafke/internal/host/inventory"
 	"github.com/lafke/lafke/internal/host/matcher"
 	"github.com/lafke/lafke/internal/image"
+	"github.com/lafke/lafke/internal/signature"
 	pkgpolicy "github.com/lafke/lafke/pkg/policy"
 	"github.com/spf13/cobra"
 )
@@ -60,13 +61,21 @@ network is used. Advisories come from the local database: lafke host db update
 }
 
 // nativeImageScan analyzes an image with lafke's own reader.
-func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, statements vexInput, archive bool) error {
+func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, statements vexInput, signed signatureInput, archive bool) error {
+	var signer signature.Signer
+	if signed.given() {
+		var err error
+		if signer, err = signed.check(archive); err != nil {
+			return opErr(err)
+		}
+	}
 	return runFileScan(cmd, opts, failOn, statements, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
 		none := func(err error) (finding.Report, inventory.Inventory, error) {
 			return finding.Report{}, inventory.Inventory{}, err
 		}
 		var img *image.Image
 		var err error
+		registry := image.NewRegistry()
 		if archive {
 			img, err = image.Open(cmd.Context(), target, platform)
 		} else {
@@ -77,12 +86,16 @@ func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn
 			if net.ResolvedMode() != pkgpolicy.ModeAllowAll {
 				return none(errors.New("image registry access requires --network allow-all; use --archive for offline input"))
 			}
-			img, err = image.NewRegistry().Pull(cmd.Context(), target, platform)
+			img, err = registry.Pull(cmd.Context(), target, platform)
 		}
 		if err != nil {
 			return none(err)
 		}
 		defer img.Close()
-		return image.Analyze(cmd.Context(), img, image.Options{Load: load, Now: now, Secrets: imageSecrets()})
+		report, inv, err := image.Analyze(cmd.Context(), img, image.Options{Load: load, Now: now, Secrets: imageSecrets()})
+		if err == nil && signed.given() {
+			err = signed.verifyImage(cmd.Context(), registry, img, signer, &report)
+		}
+		return report, inv, err
 	})
 }

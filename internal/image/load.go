@@ -60,6 +60,9 @@ type Image struct {
 	Reference string
 	// Digest is that of the manifest, or of the configuration for a Docker archive.
 	Digest string
+	// Top is the digest a registry reference resolved to: the index of a
+	// multi-platform image, which is what publishers sign.
+	Top    string
 	Config Config
 	Tree   *imagefs.Tree
 	// Other lists the platforms of a multi-platform image that were not analyzed.

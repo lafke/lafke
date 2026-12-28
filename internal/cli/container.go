@@ -42,22 +42,31 @@ func newContainerCommand(opts *options) *cobra.Command {
 	var archive bool
 	var fail, scanner, platform string
 	var statements vexInput
+	var signed signatureInput
 	c := &cobra.Command{Use: "container IMAGE", Short: "Scan a container image with Trivy or with lafke's own analysis", Long: `Scan a container image.
 
 --scanner trivy (the default) runs an installed Trivy, as before. --scanner native
 uses lafke's own analysis, which needs no other program: it reads an image archive
 (docker save or OCI), an OCI layout directory, or with --network allow-all a public
 registry image, verifies every digest, and applies the layers without running or
-extracting anything. Advisories come from the local database (lafke host db update).`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, a []string) error {
+extracting anything. Advisories come from the local database (lafke host db update).
+
+For a registry image, --signature-key, or --signature-identity with
+--signature-issuer, also requires a cosign signature of the digest by that signer:
+a Sigstore bundle attached as a referrer, or the .sig tag. A missing or rejected
+signature is a critical finding. Archives cannot be verified this way.`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, a []string) error {
 		switch scanner {
 		case "native":
-			return nativeImageScan(c, opts, a[0], platform, fail, statements, archive)
+			return nativeImageScan(c, opts, a[0], platform, fail, statements, signed, archive)
 		case "trivy":
 			if platform != "" {
 				return opErr(fmt.Errorf("--platform needs --scanner native"))
 			}
 			if statements.given() {
 				return opErr(fmt.Errorf("--vex needs --scanner native"))
+			}
+			if signed.given() {
+				return opErr(fmt.Errorf("signature verification needs --scanner native"))
 			}
 		default:
 			return opErr(fmt.Errorf("unknown scanner %q: use trivy or native", scanner))
@@ -92,6 +101,7 @@ extracting anything. Advisories come from the local database (lafke host db upda
 		return nil
 	}}
 	statements.flags(c)
+	signed.flags(c)
 	c.Flags().BoolVar(&archive, "archive", false, "treat IMAGE as a local image archive")
 	c.Flags().StringVar(&fail, "fail-on", "high", "severity threshold")
 	c.Flags().StringVar(&scanner, "scanner", "trivy", "analysis to use: trivy or native")

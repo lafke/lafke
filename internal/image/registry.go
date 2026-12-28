@@ -120,6 +120,9 @@ func (p *pull) get(ctx context.Context, kind, id string) (*http.Response, error)
 			return res, nil
 		}
 		res.Body.Close()
+		if res.StatusCode == http.StatusNotFound {
+			return nil, fmt.Errorf("%s: %w", p.ref.Registry, errNotFound)
+		}
 		if res.StatusCode == http.StatusUnauthorized && attempt == 0 {
 			if err := p.authorize(ctx, res.Header.Get("Www-Authenticate")); err != nil {
 				return nil, err
@@ -233,6 +236,8 @@ func (c Registry) Pull(ctx context.Context, name, platform string) (*Image, erro
 	if err != nil {
 		return nil, err
 	}
-	img.Reference = name
+	img.Reference, img.Top = name, digest
 	return img, nil
 }
+
+var errNotFound = errors.New("the registry has no such document (404 Not Found)")
