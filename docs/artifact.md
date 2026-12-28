@@ -25,7 +25,7 @@ could not, or nothing was recognized. `--exceptions` accepts findings as for `la
 | JAR, WAR, EAR | `META-INF/maven`, nested archives, the manifest | Maven packages; other JARs are listed as unevaluated |
 | wheel, installed Python packages | `METADATA`, `PKG-INFO` | PyPI packages |
 | npm package archive, `node_modules` | `package.json` | the package and what is bundled with it |
-| .NET | `*.deps.json` | NuGet packages |
+| .NET | `*.deps.json`, and the `.nuspec` at the top of a `.nupkg` | NuGet packages; a `.nupkg` lists itself, not its dependency ranges |
 | installed gems, Composer | gem specification names, `installed.json` | gems, Composer packages |
 | zip and tar.gz archives | the above, and programs inside them | |
 

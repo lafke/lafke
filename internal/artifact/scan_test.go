@@ -101,6 +101,10 @@ func TestPackageArchives(t *testing.T) {
 			"package/node_modules/left-pad/package.json": `{"name":"left-pad","version":"1.3.0"}`,
 			"package/test/fixtures/package.json":         `{"name":"not-installed","version":"0.0.1"}`,
 		}), []string{"npm demo 2.0.0 ISC", "npm left-pad 1.3.0 "}},
+		"demo.3.0.0.nupkg": {zipOf(t, map[string]string{
+			"Demo.nuspec":                `<package><metadata><id>Demo</id><version>3.0.0</version><license type="expression">MIT</license></metadata></package>`,
+			"content/templates/x.nuspec": `<package><metadata><id>Template</id><version>1.0.0</version></metadata></package>`,
+		}), []string{"nuget Demo 3.0.0 MIT"}},
 	} {
 		got := examine(name, tt.body, artifact.DefaultLimits())
 		if !slices.Equal(components(got), tt.want) {

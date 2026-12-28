@@ -23,6 +23,11 @@ var gemSpec = regexp.MustCompile(`^(.+?)-(\d+(?:\.\w+)*)(?:-[a-z0-9_]+(?:-[a-z0-
 
 // metadataKind names the package metadata a path holds, or "".
 func metadataKind(name string) string {
+	// The manifest at the top of a NuGet package describes the package itself.
+	if i := strings.LastIndex(name, "!/"); i >= 0 && strings.EqualFold(path.Ext(name[:i]), ".nupkg") &&
+		path.Dir(name[i+2:]) == "." && strings.EqualFold(path.Ext(name), ".nuspec") {
+		return "nuspec"
+	}
 	// An archive entry is named "archive!/inner"; only the inner path matters.
 	if i := strings.LastIndex(name, "!/"); i >= 0 {
 		name = name[i+2:]
@@ -86,6 +91,25 @@ func (s *Scanner) metadata(kind, name string, raw []byte) {
 				s.library("nuget", id, version, name, ".NET dependency manifest", "")
 			}
 		}
+	case "nuspec":
+		var doc struct {
+			ID      string `xml:"metadata>id"`
+			Version string `xml:"metadata>version"`
+			License struct {
+				Type  string `xml:"type,attr"`
+				Value string `xml:",chardata"`
+			} `xml:"metadata>license"`
+		}
+		if xml.Unmarshal(raw, &doc) != nil || doc.ID == "" || doc.Version == "" {
+			s.failed("the .nuspec names no package and version", name)
+			return
+		}
+		license := ""
+		if doc.License.Type == "expression" {
+			license = strings.TrimSpace(doc.License.Value)
+		}
+		s.library("nuget", strings.TrimSpace(doc.ID), strings.TrimSpace(doc.Version), name, "NuGet package manifest", license)
+		s.unchecked("declared dependencies are version ranges, not what a restore resolves to; they are not listed", name)
 	case "gem":
 		if m := gemSpec.FindStringSubmatch(path.Base(name)); m != nil {
 			s.library("gem", m[1], m[2], name, "installed gem specification file name", "")
