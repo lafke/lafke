@@ -62,9 +62,10 @@ func (s Store) Save(d Dataset) error {
 func (s Store) Load(id string) (Dataset, error) { return s.LoadPackages(id, nil) }
 
 // LoadPackages reads a dataset, keeping the records of the packages keep accepts, or
-// every record when keep is nil. A distribution's records are far larger than what one
-// system needs, so they are filtered as they are read. The whole file is still read,
-// and the gzip checksum catches truncation and bit rot.
+// every record when keep is nil. In a dataset of scores keep is asked about CVE
+// identifiers. A source holds far more than one system needs, so it is filtered as it
+// is read. The whole file is still read, and the gzip checksum catches truncation and
+// bit rot.
 func (s Store) LoadPackages(id string, keep func(pkg string) bool) (Dataset, error) {
 	var d Dataset
 	f, err := os.Open(s.path(id))
@@ -86,14 +87,14 @@ func (s Store) LoadPackages(id string, keep func(pkg string) bool) (Dataset, err
 	return d, nil
 }
 
-// decode reads a stored dataset one record at a time and returns how many records it
-// held, kept or not. The records are the one part too large to decode as a whole.
+// decode reads a stored dataset one record at a time and returns how many entries it
+// held, kept or not. Records and scores are too large to decode as a whole when only
+// a few of them are needed.
 func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
 	dec := json.NewDecoder(r)
 	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
 		return 0, errors.Join(ErrCorrupt, err)
 	}
-	rest := map[string]json.RawMessage{}
 	total := 0
 	for dec.More() {
 		key, err := dec.Token()
@@ -104,35 +105,34 @@ func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
 		if !ok {
 			return 0, ErrCorrupt
 		}
-		// encoding/json matches field names in any case, so the records must be
-		// recognized the same way or a differently spelled key escapes the filter.
-		if !strings.EqualFold(name, "records") {
-			var raw json.RawMessage
-			if err := dec.Decode(&raw); err != nil {
-				return 0, err
+		// Field names are matched in any case, as encoding/json matches them.
+		switch strings.ToLower(name) {
+		case "records":
+			err = elements(dec, '[', func() error {
+				var record Record
+				if err := dec.Decode(&record); err != nil {
+					return err
+				}
+				total++
+				if keep == nil || keep(record.Package) {
+					d.Records = append(d.Records, record)
+				}
+				return nil
+			})
+		case "scores":
+			err = entries(dec, &d.Scores, &total, keep)
+		case "epss":
+			err = entries(dec, &d.EPSS, &total, keep)
+		default:
+			fields := map[string]any{"schema": &d.Schema, "id": &d.ID, "url": &d.URL, "fetchedat": &d.FetchedAt,
+				"window": &d.Window, "gaps": &d.Gaps, "parts": &d.Parts, "kev": &d.KEV, "cycles": &d.Cycles, "releases": &d.Releases}
+			into, known := fields[strings.ToLower(name)]
+			if !known {
+				into = new(json.RawMessage)
 			}
-			rest[name] = raw
-			continue
+			err = dec.Decode(into)
 		}
-		t, err := dec.Token()
-		if err != nil || t != json.Delim('[') && t != nil {
-			return 0, errors.Join(ErrCorrupt, err)
-		}
-		if t == nil {
-			continue
-		}
-		var record Record
-		for dec.More() {
-			record = Record{}
-			if err := dec.Decode(&record); err != nil {
-				return 0, err
-			}
-			total++
-			if keep == nil || keep(record.Package) {
-				d.Records = append(d.Records, record)
-			}
-		}
-		if _, err := dec.Token(); err != nil {
+		if err != nil {
 			return 0, err
 		}
 	}
@@ -143,11 +143,53 @@ func decode(r io.Reader, d *Dataset, keep func(string) bool) (int, error) {
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
 		return 0, errors.Join(ErrCorrupt, err)
 	}
-	others, err := json.Marshal(rest)
-	if err != nil {
-		return 0, err
+	// Entries that were left out still show the file is not empty.
+	return total - len(d.Records) - len(d.Scores) - len(d.EPSS), nil
+}
+
+// elements reads an array or object, calling next for each of its members. null is
+// an empty one.
+func elements(dec *json.Decoder, open json.Delim, next func() error) error {
+	t, err := dec.Token()
+	if err != nil || t != nil && t != open {
+		return errors.Join(ErrCorrupt, err)
 	}
-	return total, json.Unmarshal(others, d)
+	if t == nil {
+		return nil
+	}
+	for dec.More() {
+		if err := next(); err != nil {
+			return err
+		}
+	}
+	_, err = dec.Token()
+	return err
+}
+
+// entries reads a map keyed by CVE identifier, keeping the entries keep accepts.
+func entries[V any](dec *json.Decoder, into *map[string]V, total *int, keep func(string) bool) error {
+	return elements(dec, '{', func() error {
+		key, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		id, ok := key.(string)
+		if !ok {
+			return ErrCorrupt
+		}
+		var value V
+		if err := dec.Decode(&value); err != nil {
+			return err
+		}
+		*total++
+		if keep == nil || keep(id) {
+			if *into == nil {
+				*into = map[string]V{}
+			}
+			(*into)[id] = value
+		}
+		return nil
+	})
 }
 
 // List returns the identifiers of the datasets that can be read.

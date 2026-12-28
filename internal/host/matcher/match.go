@@ -114,32 +114,66 @@ func (m *matcher) dataset(id string, required bool) *advisory.Dataset {
 	return &d
 }
 
-// needed names the packages this system is looked up under in its distribution's
-// dataset, or nil for any other dataset, which is read whole.
+// needed names what will be looked up in a dataset: packages in an advisory source,
+// CVEs in a score source. It returns nil for a dataset that is read whole.
 func (m *matcher) needed(id string) func(string) bool {
-	if id != advisory.DistroDataset(m.inv.OS) {
+	names := map[string]bool{}
+	switch {
+	case id == advisory.DistroDataset(m.inv.OS):
+		for _, c := range m.inv.Components {
+			if c.Kind != inventory.KindPackage {
+				continue
+			}
+			names[c.Name], names[c.SourceName()] = true, true
+			if c.Ecosystem == "rpm" {
+				names[advisory.SourceKey(c.BuildSource)] = true
+				names[advisory.ModuleKey(c.Name, moduleStream(c.Upstream()))] = true
+			}
+		}
+	case strings.HasPrefix(id, "osv:"):
+		for _, c := range m.inv.Components {
+			switch c.Kind {
+			case inventory.KindLibrary:
+				if advisory.LibraryDataset(c.Ecosystem) == id {
+					names[advisory.PackageName(c.Ecosystem, c.Name)] = true
+				}
+			case inventory.KindTool:
+				if source, packages := sources(c); source == id {
+					for _, p := range packages {
+						names[p] = true
+					}
+				}
+			}
+		}
+	case id == "epss" || id == "nvd":
+		// Scores are read after everything was matched.
+		for _, f := range m.out.Findings {
+			if f.Advisory != nil {
+				for _, cve := range f.Advisory.IDs {
+					names[cve] = true
+				}
+			}
+		}
+	default:
 		return nil
 	}
-	names := map[string]bool{}
-	for _, c := range m.inv.Components {
-		if c.Kind != inventory.KindPackage {
-			continue
-		}
-		names[c.Name], names[c.SourceName()] = true, true
-		if c.Ecosystem == "rpm" {
-			names[advisory.SourceKey(c.BuildSource)] = true
-			names[advisory.ModuleKey(c.Name, moduleStream(c.Upstream()))] = true
-		}
-	}
-	return func(pkg string) bool { return names[pkg] }
+	return func(name string) bool { return names[name] }
 }
 
 func (m *matcher) records(id, pkg string) []advisory.Record {
 	index, ok := m.indexes[id]
 	if !ok {
+		// The records are grouped where they are, so the index copies none of them.
 		index = map[string][]advisory.Record{}
-		for _, r := range m.loaded[id].Records {
-			index[r.Package] = append(index[r.Package], r)
+		all := m.loaded[id].Records
+		slices.SortStableFunc(all, func(a, b advisory.Record) int { return strings.Compare(a.Package, b.Package) })
+		for i := 0; i < len(all); {
+			j := i + 1
+			for j < len(all) && all[j].Package == all[i].Package {
+				j++
+			}
+			index[all[i].Package] = all[i:j:j]
+			i = j
 		}
 		m.indexes[id] = index
 	}
