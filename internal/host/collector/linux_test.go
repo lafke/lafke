@@ -170,3 +170,29 @@ func TestDebianWithoutAptIndexes(t *testing.T) {
 		t.Fatalf("package-origins = %q", got)
 	}
 }
+
+// The kernel release read inside a container is the host's, so no package of the
+// container's own is the running kernel.
+func TestContainerHasNoRunningKernel(t *testing.T) {
+	files := map[string]string{
+		"etc/os-release":            debianRelease,
+		"proc/sys/kernel/osrelease": "6.12.57+deb13-amd64\n",
+		"var/lib/dpkg/status": "Package: linux-image-6.12.57+deb13-amd64\nStatus: install ok installed\n" +
+			"Source: linux-signed-amd64 (6.12.57+1)\nVersion: 6.12.57-1\n",
+	}
+	running := func() bool {
+		inv := collector.Collect(context.Background(), rootfs(t, "linux", files))
+		c, ok := find(inv, "linux-image-6.12.57+deb13-amd64", "")
+		if !ok {
+			t.Fatalf("not collected: %+v", inv.Components)
+		}
+		return c.Running
+	}
+	if !running() {
+		t.Error("the host's kernel is the running one")
+	}
+	files[".dockerenv"] = ""
+	if running() {
+		t.Error("a container runs no kernel of its own")
+	}
+}

@@ -137,3 +137,15 @@ func compare(a, b Component) int {
 		cmp.Compare(a.Origin, b.Origin),
 	)
 }
+
+// KernelImage reports an rpm package that holds a kernel or its modules, several
+// versions of which are installed side by side.
+func KernelImage(name string) bool {
+	switch name {
+	case "kernel", "kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra",
+		"kernel-rt", "kernel-rt-core", "kernel-rt-modules", "kernel-rt-modules-core", "kernel-rt-modules-extra",
+		"kernel-default", "kernel-64kb":
+		return true
+	}
+	return false
+}

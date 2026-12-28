@@ -6,6 +6,7 @@ import (
 	"cmp"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -522,17 +523,21 @@ func (m *matcher) packages() {
 	}
 	var order []string
 	groups := map[string]*group{}
+	var idle idleSet
 	for _, c := range packages {
 		if c.Foreign {
 			m.skip("installed from a third-party repository", c.Name)
 			continue
 		}
-		if kernels[c.SourceName()] && !c.Running {
+		// A kernel that is installed and not running is summed up apart: nothing of it
+		// runs now, and it would if it were booted.
+		if kernels[c.SourceName()] && !c.Running ||
+			runningRPM != "" && c.Ecosystem == "rpm" && inventory.KernelImage(c.Name) && c.Upstream() != runningRPM {
+			idle.installed = append(idle.installed, c)
 			continue
 		}
-		// An older kernel that is installed and not running has nothing open.
-		if runningRPM != "" && c.Ecosystem == "rpm" && kernelImage(c.Name) && c.Upstream() != runningRPM {
-			continue
+		if c.Running {
+			idle.running = append(idle.running, c)
 		}
 		key := c.SourceName() + "@" + c.Upstream()
 		if c.Ecosystem == "deb" && strings.Contains(c.Upstream(), "~bpo") {
@@ -553,7 +558,7 @@ func (m *matcher) packages() {
 			evidence: fmt.Sprintf("%s: %s", c.Evidence, strings.Join(g.binaries, ", ")),
 		}
 		t.remedy = func(fixed string) string {
-			if kernels[c.SourceName()] && m.installedKernel(packages, c, fixed) {
+			if (kernels[c.SourceName()] || c.Ecosystem == "rpm" && inventory.KernelImage(c.Name)) && m.installedKernel(packages, c, fixed) {
 				return "A fixed kernel is already installed. Reboot to run it."
 			}
 			return fmt.Sprintf("Update %s to %s or later with the system package manager.", c.SourceName(), fixed)
@@ -572,18 +577,66 @@ func (m *matcher) packages() {
 		m.evaluate(t, records)
 	}
 	m.buildSources(id, packages)
+	m.idleKernels(id, idle)
 }
 
-// kernelImage reports an rpm package that holds a kernel or its modules, several
-// versions of which are installed side by side.
-func kernelImage(name string) bool {
-	switch name {
-	case "kernel", "kernel-core", "kernel-modules", "kernel-modules-core", "kernel-modules-extra",
-		"kernel-rt", "kernel-rt-core", "kernel-rt-modules", "kernel-rt-modules-core", "kernel-rt-modules-extra",
-		"kernel-default", "kernel-64kb":
-		return true
+// idleSet holds the kernel packages that are not running, and those that are.
+type idleSet struct{ installed, running []inventory.Component }
+
+// idleKernels reports, once for each installed version that is not running, the fixes
+// it lacks. What has no fix is the running kernel's to report, and which kernel boots
+// next is not determined.
+func (m *matcher) idleKernels(id string, idle idleSet) {
+	var order []string
+	missing := map[string]map[string]bool{}
+	named := map[string]inventory.Component{}
+	runs := func(c inventory.Component) bool {
+		return slices.ContainsFunc(idle.running, func(r inventory.Component) bool {
+			return r.SourceName() == c.SourceName() && r.Upstream() == c.Upstream()
+		})
 	}
-	return false
+	for _, c := range idle.installed {
+		// Headers and the metapackage of the running version hold no other kernel.
+		if c.Ecosystem == "deb" && !strings.HasPrefix(c.Name, "linux-image-") || runs(c) {
+			continue
+		}
+		name := c.SourceName()
+		if c.Ecosystem == "rpm" {
+			name = "kernel"
+		}
+		key := name + "@" + c.Upstream()
+		if missing[key] == nil {
+			missing[key], named[key] = map[string]bool{}, c
+			order = append(order, key)
+		}
+		t := target{ecosystem: c.Ecosystem, version: c.Upstream()}
+		for _, r := range m.records(id, c.SourceName()) {
+			if r.Fixed == "" || r.Status != advisory.Fixed {
+				continue
+			}
+			if affected, ok := applies(t, r); ok && affected {
+				missing[key][r.ID] = true
+			}
+		}
+	}
+	for _, key := range order {
+		ids := slices.Sorted(maps.Keys(missing[key]))
+		if len(ids) == 0 {
+			continue
+		}
+		c := named[key]
+		list := strings.Join(ids[:min(len(ids), 20)], ", ")
+		if len(ids) > 20 {
+			list += ", ..."
+		}
+		m.out.Findings = append(m.out.Findings, finding.Finding{
+			ID: "host:kernel-not-running", Severity: finding.SeverityLow, Title: "Installed kernel that is not running lacks fixes",
+			Detail: fmt.Sprintf("%s %s is installed and not running; it lacks the fixes of %d known vulnerabilities and would be exposed if booted: %s",
+				c.Name, c.Upstream(), len(ids), list),
+			Subject:     "host:" + c.Ecosystem + ":" + key,
+			Remediation: "Remove the old kernel, or keep it from being booted.",
+		})
+	}
 }
 
 // moduleStream is the stream an rpm module build belongs to: the major version.
@@ -631,7 +684,7 @@ func (m *matcher) buildSources(id string, packages []inventory.Component) {
 		g := groups[key]
 		source, version := g.c.BuildSource, g.c.Upstream()
 		// Only a running kernel is evaluated; its headers share the source name.
-		if kernelImage(source) && !g.running {
+		if inventory.KernelImage(source) && !g.running {
 			continue
 		}
 		records := m.records(id, advisory.SourceKey(source))
@@ -666,7 +719,9 @@ func (m *matcher) buildSources(id string, packages []inventory.Component) {
 
 func (m *matcher) installedKernel(packages []inventory.Component, running inventory.Component, fixed string) bool {
 	return slices.ContainsFunc(packages, func(c inventory.Component) bool {
-		if c.Running || c.SourceName() != running.SourceName() || !strings.HasPrefix(c.Name, "linux-image-") {
+		same := c.SourceName() == running.SourceName() && strings.HasPrefix(c.Name, "linux-image-") ||
+			c.Ecosystem == "rpm" && c.Name == running.Name && inventory.KernelImage(c.Name)
+		if c.Running || !same {
 			return false
 		}
 		order, ok := Compare(c.Ecosystem, c.Upstream(), fixed)

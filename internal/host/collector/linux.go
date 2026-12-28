@@ -179,7 +179,7 @@ func kernelPackage(c *inventory.Component, o inventory.OS) {
 		}
 		c.SourceVersion = c.Version
 	}
-	c.Running = o.Kernel != "" && (c.Name == "linux-image-"+o.Kernel || c.Name == "linux-image-unsigned-"+o.Kernel)
+	c.Running = !o.Container && o.Kernel != "" && (c.Name == "linux-image-"+o.Kernel || c.Name == "linux-image-unsigned-"+o.Kernel)
 }
 
 // foreignPackages lists name=version pairs that apt's indexes show coming from a
@@ -379,7 +379,8 @@ func sourceName(file string) string {
 }
 
 func rpmComponent(inv *inventory.Inventory, name string, epoch int, version, arch, vendor, sourceRPM, license string) {
-	running := runningKernel(name, version, arch, inv.OS.Kernel)
+	// A container runs its host's kernel, whatever packages it holds itself.
+	running := !inv.OS.Container && runningKernel(name, version, arch, inv.OS.Kernel)
 	if epoch != 0 {
 		version = strconv.Itoa(epoch) + ":" + version
 	}

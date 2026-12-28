@@ -263,10 +263,11 @@ func (s State) Annotate(findings []finding.Finding, inv inventory.Inventory, fil
 		paths := map[string]bool{}
 		kernel, running := false, false
 		for _, c := range inv.Components {
-			if c.SourceName() != a.Component && c.Name != a.Component || c.SourceVersion != a.Installed && c.Version != a.Installed {
+			named := c.SourceName() == a.Component || c.Name == a.Component || c.BuildSource == a.Component
+			if !named || c.SourceVersion != a.Installed && c.Version != a.Installed {
 				continue
 			}
-			if strings.HasPrefix(c.Name, "linux-image-") {
+			if strings.HasPrefix(c.Name, "linux-image-") || c.Ecosystem == "rpm" && inventory.KernelImage(c.Name) {
 				kernel, running = true, running || c.Running
 			}
 			for _, f := range byPackage[c.Name] {

@@ -122,11 +122,18 @@ func TestOnlyTheRunningKernelIsEvaluated(t *testing.T) {
 		image("6.12.48-1", true), image("6.12.57-1", false), deb("linux-libc-dev", "6.12.48-1", "linux"),
 	}}
 	r := matcher.Match(inv, data, now)
+	// The newer image has the fix, and the headers are not a kernel.
 	if got := keys(r); !slices.Equal(got, []string{"known-vulnerability:CVE-1 host:deb:linux@6.12.48-1"}) {
 		t.Fatalf("got %v", got)
 	}
 	if !strings.Contains(r.Findings[0].Remediation, "Reboot") {
 		t.Fatalf("remediation: %s", r.Findings[0].Remediation)
+	}
+	// Booted into the fixed kernel, the old one stays in the report.
+	inv.Components = []inventory.Component{image("6.12.48-1", false), image("6.12.57-1", true)}
+	r = matcher.Match(inv, data, now)
+	if got := keys(r); !slices.Equal(got, []string{"host:kernel-not-running host:deb:linux@6.12.48-1"}) {
+		t.Fatalf("got %v", got)
 	}
 	container := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("linux-libc-dev", "6.12.48-1", "linux")}}
 	container.OS.Container = true
@@ -529,7 +536,7 @@ func TestASourceListingDoesNotRepeatItsBinaries(t *testing.T) {
 }
 
 // dnf and zypper keep older kernels installed beside the running one.
-func TestOlderRPMKernelsAreNotReported(t *testing.T) {
+func TestOlderRPMKernelsAreSummedUp(t *testing.T) {
 	rpm := func(name, version, source string, running bool) inventory.Component {
 		return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: name, Version: version, BuildSource: source, Running: running}
 	}
@@ -543,11 +550,27 @@ func TestOlderRPMKernelsAreNotReported(t *testing.T) {
 		advisory.Record{Package: "kernel-core", ID: "CVE-2026-1", Fixed: "6.12.0-2.el10", Status: advisory.Fixed},
 		advisory.Record{Package: "kernel-modules", ID: "CVE-2026-1", Fixed: "6.12.0-2.el10", Status: advisory.Fixed},
 	)), now)
-	if got := keys(r); len(got) != 0 {
-		t.Fatal(got)
+	// One finding for the version, and none per vulnerability.
+	if len(r.Findings) != 1 || r.Findings[0].ID != "host:kernel-not-running" || r.Findings[0].Severity != finding.SeverityLow ||
+		r.Findings[0].Subject != "host:rpm:kernel@6.12.0-1.el10" || r.Findings[0].Advisory != nil || !strings.Contains(r.Findings[0].Detail, "CVE-2026-1") {
+		t.Fatalf("%+v", r.Findings)
 	}
 	if got := checkStatus(r, "vulnerabilities:kernel"); len(got) != 0 {
 		t.Fatalf("checks = %v", got)
+	}
+}
+
+// Booted back into the older kernel, with the fixed one still installed.
+func TestRPMKernelAwaitingReboot(t *testing.T) {
+	kernel := func(version string, running bool) inventory.Component {
+		return inventory.Component{Kind: inventory.KindPackage, Ecosystem: "rpm", Name: "kernel-core", Version: version, BuildSource: "kernel", Running: running}
+	}
+	data := loader(nil, set("rhel:10", advisory.Record{Package: "kernel-core", ID: "CVE-2026-1", Fixed: "6.12.0-2.el10", Status: advisory.Fixed}))
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "rhel", Version: "10.1"},
+		Components: []inventory.Component{kernel("6.12.0-1.el10", true), kernel("6.12.0-2.el10", false)}}
+	r := matcher.Match(inv, data, now)
+	if len(r.Findings) != 1 || r.Findings[0].Advisory == nil || !strings.Contains(r.Findings[0].Remediation, "Reboot") {
+		t.Fatalf("%+v", r.Findings)
 	}
 }
 

@@ -37,6 +37,7 @@ you share or upload them.
 |---|---|
 | `known-vulnerability:<id>` | An advisory applies to an installed version. `advisory` holds the ids, versions, CVSS, EPSS, KEV, evidence, source and data date. |
 | `host:undetermined:<id>` | The vendor has not decided whether the version is affected. |
+| `host:kernel-not-running` | An installed kernel that is not running lacks fixes. |
 | `host:config:<name>` | A risky setting. This is not a CVE. |
 | `host:end-of-life` | The release is no longer supported. |
 | `host:security-update-missing` | A newer macOS security release exists. |
@@ -241,8 +242,13 @@ depends on what you update.
 | Windows | Installed updates and software | None | Software is inventoried. Operating system vulnerabilities are not checked, and the scan is reported as incomplete: see [data sources](data-sources.md#microsoft-update-data). |
 | macOS | Homebrew, applications | Apple's records in the CVE List | Operating system only. See below. |
 
-- Only the running kernel is evaluated. A container runs its host's kernel, so there
-  the kernel is not checked.
+- Only the running kernel is evaluated vulnerability by vulnerability. Each other
+  installed kernel version that lacks fixes is one `host:kernel-not-running` finding
+  (`low`) listing them: nothing of it runs now, and it would if it were booted. Which
+  kernel boots next is not determined. A running kernel older than an installed fixed
+  one asks for a reboot.
+- A container runs its host's kernel, so there no package is the running kernel and the
+  running kernel is not checked.
 - Packages from third-party repositories are not matched against distribution
   advisories. Without apt indexes (`/var/lib/apt/lists`), which many container images
   remove, they cannot be told apart and the report says so.
@@ -270,7 +276,7 @@ Hat lists 3.9 to 3.12 as deferred.
 For rpm systems, unfixed lists name other packages than errata do. An erratum whose fix is
 installed settles its CVE. Red Hat fixes each minor release separately, so a build of
 `el9_7` that has the `el9_7` fix is not reported for being older than the `el9_8` one.
-Kernel entries apply to the running kernel only.
+Unfixed kernel entries apply to the running kernel only.
 
 ### Developer tools and runtimes
 
