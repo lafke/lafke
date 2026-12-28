@@ -453,3 +453,12 @@ func TestRPMMinorStreamFix(t *testing.T) {
 		}
 	}
 }
+
+func TestBackportsBuildIsNotCalledClean(t *testing.T) {
+	inv := inventory.Inventory{OS: debian, Components: []inventory.Component{deb("curl", "8.20.0-1~bpo13+1", "curl")}}
+	r := matcher.Match(inv, loader(nil, set("debian:trixie",
+		advisory.Record{Package: "curl", ID: "CVE-2026-1", Fixed: "8.14.1-2+deb13u3", Status: advisory.Fixed})), now)
+	if got := checkStatus(r, "vulnerabilities:unmatched"); len(got) != 1 || !strings.Contains(got[0], "backports") {
+		t.Fatalf("checks = %v", got)
+	}
+}

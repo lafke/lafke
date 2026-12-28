@@ -494,6 +494,9 @@ func (m *matcher) packages() {
 			continue
 		}
 		key := c.SourceName() + "@" + c.Upstream()
+		if c.Ecosystem == "deb" && strings.Contains(c.Upstream(), "~bpo") {
+			m.skip("a backports build, which the advisories do not follow, so finding nothing does not show it is safe", c.SourceName()+" "+c.Upstream())
+		}
 		if groups[key] == nil {
 			groups[key] = &group{c: c}
 			order = append(order, key)
