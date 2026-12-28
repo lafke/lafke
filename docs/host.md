@@ -386,6 +386,8 @@ go run ./scripts/hosteval
 go run ./scripts/hosteval -db "$db"
 curl -o tracker.json https://security-tracker.debian.org/tracker/data/json
 go run ./scripts/hosteval -independent scripts/hosteval/independent.json -db "$db" -tracker tracker.json
+go run ./scripts/hosteval -independent scripts/hosteval/heldout.json -db "$db"
+go run ./scripts/hosteval -independent scripts/hosteval/fresh.json -db "$db"
 lafke host --vulnerabilities --format json --no-fail --output host.json
 go run ./scripts/hosteval -report host.json -tracker tracker.json
 ```
@@ -394,8 +396,8 @@ Measured on 2026-12-28 on a Debian 13 x86_64 container with 4 CPUs.
 
 | Cases | Result |
 |---|---|
-| 75 cases against their own records | TP 30, FP 0, TN 39, FN 0, unknown 6, of which 2 are Arch cases that are no longer covered |
-| 74 of them against downloaded data | TP 30, FP 0, TN 39, FN 0, unknown 5 |
+| 75 cases against their own records | TP 29, FP 0, TN 36, FN 0, unknown 10, of which 2 are Arch and 4 are Windows cases whose sources are held |
+| 73 of them against downloaded data | TP 29, FP 0, TN 35, FN 0, unknown 9 |
 
 Independent cases take twenty source packages and up to eight CVEs of each, chosen by
 position in the sorted list and not by what lafke answers. A fixed version yields two
@@ -407,8 +409,8 @@ cases: that version, and one that sorts just before it.
 | RHEL 9, unfixed (the same) | 39 | 19 | 0 | 20 | 0 | 1.000 | 1.000 |
 | Ubuntu 24.04, fixed (Ubuntu CVE API) | 98 | 47 | 0 | 49 | 2 | 1.000 | 0.959 |
 | Ubuntu 24.04, unfixed (the same) | 22 | 2 | 0 | 20 | 0 | 1.000 | 1.000 |
-| Debian 12 and 13, fixed (security tracker) | 228 | 114 | 0 | 114 | 0 | 1.000 | 1.000 |
-| Debian 12 and 13, unfixed (the same) | 134 | 88 | 0 | 46 | 0 | 1.000 | 1.000 |
+| Debian 12 and 13, fixed (security tracker) | 232 | 116 | 0 | 116 | 0 | 1.000 | 1.000 |
+| Debian 12 and 13, unfixed (the same) | 132 | 88 | 0 | 44 | 0 | 1.000 | 1.000 |
 
 - The first run had 5 false positives on RHEL: a build with the fix of its own minor
   release was compared with the fix of a later one. That was fixed, so the RHEL fixed
@@ -419,8 +421,8 @@ cases: that version, and one that sorts just before it.
 - The RHEL and Ubuntu feeds are the vendor's own, as is the data lafke reads; they are
   separate publications, not separate judgments.
 
-The Debian tracker comparison of this system's packages, kernel excluded, covers 14468
-pairs: TP 828, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; all 10
+The Debian tracker comparison of this system's packages, kernel excluded, covers 14474
+pairs: TP 834, FP 10, TN 13562, FN 68. All 68 misses are entries without a CVE; all 10
 false positives are entries the tracker marks undetermined.
 
 These numbers show agreement with vendor data on these inputs. They do not measure how
@@ -438,22 +440,45 @@ APKBUILDs, and GitHub's advisories for the language ecosystems. They were collec
 |---|---|---|---|---|---|---|---|---|
 | First, the held-out result | 549 | 7 | 584 | 67 | 0.987 | 0.891 | 0.937 | 0.012 |
 | After the three fixes it led to; no longer held out | 603 | 4 | 587 | 13 | 0.993 | 0.979 | 0.986 | 0.007 |
+| Current code | 605 | 2 | 589 | 11 | 0.997 | 0.982 | 0.989 | 0.003 |
 
 No case was answered unknown. Five more cases, which Ubuntu marks as needing triage,
 have no label; lafke reported all five as affected.
 
 The fixes were: fixed builds are read from SUSE's OVAL (openSUSE recall was 0.117), Rocky
 Linux's repository errata are read as well as OSV, and a record that names a fixed version
-now outranks one that names no version at all. The 17 differences left:
+now outranks one that names no version at all. Current code also applies Rocky Linux's
+fixes to every package of the same source build, and reads Go's custom version ranges. The
+13 differences left:
 
 | Cases | Cause |
 |---|---|
-| 7 openSUSE | The case's version, such as `3.0.6-0.1`, sorts after the backports build `3.0.6-bp160.1.1` under rpm's rules. |
-| 2 openSUSE | SUSE's CSAF lists the package as known affected; its OVAL names a fixed build. |
-| 2 Rocky Linux | The repository errata list the fix for `cups-libs` only, not for `cups`. |
-| 2 Go | The Go database lists no fix; GitHub's advisory does. Lafke reports them. |
+| 8 openSUSE | The case's version, such as `3.0.6-0.1`, sorts after the backports build `3.0.6-bp160.1.1` under rpm's rules. |
+| 2 openSUSE | The case was labelled from SUSE's CSAF, which lists the package as known affected; SUSE's OVAL names a fixed build. |
 | 1 Java | The collector built a wrong older version from the range `= 2.0.0`. |
-| 1 Alpine, 1 AlmaLinux | The publication lists a later fixed build than the case names. |
+| 1 Alpine | The collector took the first of two builds the secfixes list for the CVE. |
+| 1 AlmaLinux | AlmaLinux's two publications contradict each other. |
+
+### A later set
+
+`fresh.json` holds 1117 cases from older publication years of the same kinds of source,
+collected with `-collect-fresh` and committed before lafke was run on them.
+
+| Cases | TP | FP | TN | FN | Precision | Recall | F1 | FPR |
+|---|---|---|---|---|---|---|---|---|
+| 1114 decided | 572 | 2 | 539 | 1 | 0.997 | 0.998 | 0.997 | 0.004 |
+
+No case was answered unknown. Three more cases, which Ubuntu marks as needing triage,
+have no label; lafke reported all three as affected.
+
+| Difference | Cause |
+|---|---|
+| 1 false positive, Go | The Go database and GitHub's advisory name different fixed versions. Lafke reports it. |
+| 1 false positive, openSUSE | SUSE's OVAL and CSAF name an earlier fixed build than its update advisory. Lafke reports it. |
+| 1 miss, NuGet | The case was collected from an advisory GitHub had withdrawn. |
+
+Neither set covers inventory: each case hands lafke a package and a version. Running and
+installed kernels and end-of-life releases are covered by tests, not by these cases.
 
 There are no cases for Arch Linux, Fedora, Windows or macOS, and nothing was measured on
 a real macOS or Windows machine.
