@@ -51,6 +51,9 @@ type Finding struct {
 	// Exposure is what the running system showed about the finding, when it was asked.
 	Exposure *Exposure `json:"exposure,omitempty"`
 
+	// VEX is what a supplied VEX document states about the finding.
+	VEX *VEX `json:"vex,omitempty"`
+
 	// Suppressed is set when the finding has been accepted. Suppressed findings stay in
 	// the report but do not count toward severity totals or --fail-on.
 	Suppressed *Suppression `json:"suppressed,omitempty"`
@@ -93,10 +96,31 @@ type Step struct {
 	Message string `json:"message"`
 }
 
+// Suppression says why a finding does not count. An accepted exception expires; a
+// VEX statement names its document instead.
 type Suppression struct {
 	Reason   string `json:"reason"`
 	Approver string `json:"approver,omitempty"`
-	Expires  string `json:"expires"`
+	Expires  string `json:"expires,omitempty"`
+	VEX      string `json:"vex,omitempty"`
+}
+
+func (s Suppression) basis() string {
+	if s.VEX != "" {
+		return "by VEX " + s.VEX
+	}
+	return "until " + s.Expires
+}
+
+// VEX is a statement about a finding. Note says why it did not suppress it, when
+// it could have been expected to.
+type VEX struct {
+	Status        string `json:"status"`
+	Author        string `json:"author"`
+	Justification string `json:"justification,omitempty"`
+	Statement     string `json:"statement,omitempty"`
+	Document      string `json:"document"`
+	Note          string `json:"note,omitempty"`
 }
 
 type Report struct {

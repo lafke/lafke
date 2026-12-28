@@ -26,6 +26,7 @@ func imageSecrets() image.SecretScanner {
 
 func newRootfsCommand(opts *options) *cobra.Command {
 	var failOn, arch string
+	var statements vexInput
 	cmd := &cobra.Command{
 		Use:   "rootfs <directory>",
 		Short: "Scan an unpacked root file system",
@@ -38,7 +39,7 @@ network is used. Advisories come from the local database: lafke host db update
 --source with the distribution (such as debian:trixie) and --source libraries.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFileScan(cmd, opts, failOn, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
+			return runFileScan(cmd, opts, failOn, statements, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
 				root, err := os.OpenRoot(args[0])
 				if err != nil {
 					return finding.Report{}, inventory.Inventory{}, err
@@ -53,13 +54,14 @@ network is used. Advisories come from the local database: lafke host db update
 		},
 	}
 	addFailOn(cmd, &failOn)
+	statements.flags(cmd)
 	cmd.Flags().StringVar(&arch, "arch", runtime.GOARCH, "processor architecture the file system is built for")
 	return cmd
 }
 
 // nativeImageScan analyzes an image with lafke's own reader.
-func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, archive bool) error {
-	return runFileScan(cmd, opts, failOn, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
+func nativeImageScan(cmd *cobra.Command, opts *options, target, platform, failOn string, statements vexInput, archive bool) error {
+	return runFileScan(cmd, opts, failOn, statements, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
 		none := func(err error) (finding.Report, inventory.Inventory, error) {
 			return finding.Report{}, inventory.Inventory{}, err
 		}

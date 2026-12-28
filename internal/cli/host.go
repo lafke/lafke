@@ -61,6 +61,7 @@ func newHostCommand(opts *options) *cobra.Command {
 	var vulnerabilities, misconfigurations, prioritize, runtime bool
 	var newOnly bool
 	var failOn, since string
+	var statements vexInput
 	cmd := &cobra.Command{
 		Use:   "host",
 		Short: "Scan this machine for vulnerable software and risky settings",
@@ -101,6 +102,10 @@ could not be checked.`,
 			if sbomFormat && (newOnly || prioritize || vulnerabilities || misconfigurations) {
 				return opErr(fmt.Errorf("--format %s writes every component and vulnerability; it takes no filtering flags", format))
 			}
+			documents, err := statements.load()
+			if err != nil {
+				return opErr(err)
+			}
 			var old drift.Snapshot
 			if newOnly {
 				if old, err = readSnapshot(since); err != nil {
@@ -109,8 +114,11 @@ could not be checked.`,
 			}
 			var report finding.Report
 			var inv inventory.Inventory
-			if sbomFormat {
+			if sbomFormat || len(documents) > 0 {
 				report, inv, err = inspectHost(cmd.Context(), runtime)
+				if len(documents) > 0 && err == nil && (vulnerabilities || misconfigurations) {
+					err = errors.New("--vex cannot be combined with --vulnerabilities or --misconfigurations")
+				}
 			} else {
 				report, err = runHostScan(cmd.Context(), vulnerabilities, misconfigurations, runtime)
 			}
@@ -124,6 +132,7 @@ could not be checked.`,
 				}
 				report = exceptions.Apply(report, accepted, time.Now().UTC())
 			}
+			report = applyVEX(report, inv, documents, statements.authors)
 			// Gaps are judged on the whole scan, before anything is filtered out.
 			complete := report
 			if newOnly {
@@ -156,6 +165,7 @@ could not be checked.`,
 	cmd.Flags().BoolVar(&runtime, "runtime", false, "relate findings to running processes and listening ports (Linux)")
 	cmd.Flags().BoolVar(&prioritize, "prioritize", false, "order findings by severity and exploitation signals (text or json)")
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
+	statements.flags(cmd)
 	cmd.Flags().BoolVar(&newOnly, "new-only", false, "report only findings that are not in the --since snapshot")
 	cmd.Flags().StringVar(&since, "since", "", "snapshot written by lafke host snapshot")
 	cmd.AddCommand(newHostDBCommand(opts), newHostSnapshotCommand(opts), newHostDiffCommand(opts))

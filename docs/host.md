@@ -132,6 +132,30 @@ matched vulnerabilities. They state no dependency relationships that were not
 observed, and a component that could not be detected is absent, so check the scan
 status before treating a document as complete.
 
+## VEX
+
+```bash
+lafke host --vex vendor.openvex.json --vex-author "Example Vendor"
+```
+
+`--vex` applies an OpenVEX or CycloneDX VEX file. It works with `lafke host`,
+`artifact`, `rootfs` and `container --scanner native`.
+
+A finding is marked accepted, and stays in the report, only when all of this holds:
+
+- the document's author is one you named with `--vex-author`
+- the statement names one of the finding's CVE or advisory IDs
+- it names the package URL of every installed package behind the finding, with the
+  exact version; qualifiers such as `arch` must match
+- the status is `fixed`, or `not_affected` with a justification
+
+A newer statement replaces an older one. Trusted statements with the same date that
+disagree leave the finding open. Other statements are shown on the finding with the
+reason they were not applied.
+
+Signatures are not verified. The author is what the file says, so only pass files
+you obtained from that author.
+
 ## What is checked
 
 ### Operating system packages

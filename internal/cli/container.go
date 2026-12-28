@@ -41,6 +41,7 @@ func scanImage(cmd *cobra.Command, image string, archive bool, net p.Network) (f
 func newContainerCommand(opts *options) *cobra.Command {
 	var archive bool
 	var fail, scanner, platform string
+	var statements vexInput
 	c := &cobra.Command{Use: "container IMAGE", Short: "Scan a container image with Trivy or with lafke's own analysis", Long: `Scan a container image.
 
 --scanner trivy (the default) runs an installed Trivy, as before. --scanner native
@@ -50,10 +51,13 @@ registry image, verifies every digest, and applies the layers without running or
 extracting anything. Advisories come from the local database (lafke host db update).`, Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, a []string) error {
 		switch scanner {
 		case "native":
-			return nativeImageScan(c, opts, a[0], platform, fail, archive)
+			return nativeImageScan(c, opts, a[0], platform, fail, statements, archive)
 		case "trivy":
 			if platform != "" {
 				return opErr(fmt.Errorf("--platform needs --scanner native"))
+			}
+			if len(statements.files)+len(statements.authors) > 0 {
+				return opErr(fmt.Errorf("--vex needs --scanner native"))
 			}
 		default:
 			return opErr(fmt.Errorf("unknown scanner %q: use trivy or native", scanner))
@@ -87,6 +91,7 @@ extracting anything. Advisories come from the local database (lafke host db upda
 		}
 		return nil
 	}}
+	statements.flags(c)
 	c.Flags().BoolVar(&archive, "archive", false, "treat IMAGE as a local image archive")
 	c.Flags().StringVar(&fail, "fail-on", "high", "severity threshold")
 	c.Flags().StringVar(&scanner, "scanner", "trivy", "analysis to use: trivy or native")

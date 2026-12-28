@@ -94,15 +94,59 @@
               }
             }
           },
+          "vex": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "status",
+              "author",
+              "document"
+            ],
+            "properties": {
+              "status": {
+                "type": "string"
+              },
+              "author": {
+                "type": "string"
+              },
+              "justification": {
+                "type": "string"
+              },
+              "statement": {
+                "type": "string"
+              },
+              "document": {
+                "type": "string"
+              },
+              "note": {
+                "type": "string"
+              }
+            }
+          },
           "suppressed": {
             "type": "object",
             "additionalProperties": false,
             "required": [
-              "reason",
-              "expires"
+              "reason"
+            ],
+            "anyOf": [
+              {
+                "required": [
+                  "expires"
+                ]
+              },
+              {
+                "required": [
+                  "vex"
+                ]
+              }
             ],
             "properties": {
               "reason": {
+                "type": "string",
+                "minLength": 1
+              },
+              "vex": {
                 "type": "string",
                 "minLength": 1
               },

@@ -102,8 +102,15 @@ func WriteText(w io.Writer, r Report) {
 			}
 			fmt.Fprintf(w, "  source   %s (%s)\n", a.Source, a.UpdatedAt)
 		}
+		if v := f.VEX; v != nil && f.Suppressed == nil {
+			fmt.Fprintf(w, "  vex      %s by %q (%s)", v.Status, v.Author, v.Document)
+			if v.Note != "" {
+				fmt.Fprintf(w, ", %s", v.Note)
+			}
+			fmt.Fprintln(w)
+		}
 		if s := f.Suppressed; s != nil {
-			fmt.Fprintf(w, "  accepted until %s: %s", s.Expires, s.Reason)
+			fmt.Fprintf(w, "  accepted %s: %s", s.basis(), s.Reason)
 			if s.Approver != "" {
 				fmt.Fprintf(w, " (%s)", s.Approver)
 			}
@@ -269,7 +276,7 @@ func WriteSARIF(w io.Writer, r Report) error {
 			res.Locations = []sarifLocation{loc}
 		}
 		if s := f.Suppressed; s != nil {
-			why := s.Reason + " (accepted until " + s.Expires
+			why := s.Reason + " (accepted " + s.basis()
 			if s.Approver != "" {
 				why += " by " + s.Approver
 			}

@@ -18,6 +18,7 @@ import (
 
 func newArtifactCommand(opts *options) *cobra.Command {
 	var failOn string
+	var statements vexInput
 	cmd := &cobra.Command{
 		Use:   "artifact <file or directory>",
 		Short: "Scan built files for vulnerable dependencies and missing hardening",
@@ -35,12 +36,13 @@ Exit status is 1 for findings at or above --fail-on and 2 when something that
 should have been read could not.`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			return runFileScan(cmd, opts, failOn, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
+			return runFileScan(cmd, opts, failOn, statements, func(load matcher.Loader, now time.Time) (finding.Report, inventory.Inventory, error) {
 				return artifact.Scan(cmd.Context(), args[0], artifact.Options{Load: load, Now: now, Limits: artifact.DefaultLimits()})
 			})
 		},
 	}
 	addFailOn(cmd, &failOn)
+	statements.flags(cmd)
 	return cmd
 }
 
@@ -66,13 +68,17 @@ func addFailOn(cmd *cobra.Command, failOn *string) {
 
 // runFileScan is the flow artifact, rootfs and native container scans share: accepted
 // findings, output and exit status are the same as for lafke host.
-func runFileScan(cmd *cobra.Command, opts *options, failOn string, scan scanFunc) error {
+func runFileScan(cmd *cobra.Command, opts *options, failOn string, statements vexInput, scan scanFunc) error {
 	threshold, err := finding.ParseSeverity(failOn)
 	if err != nil {
 		return opErr(err)
 	}
 	if _, err := hostNetwork(opts); err != nil {
 		return err
+	}
+	documents, err := statements.load()
+	if err != nil {
+		return opErr(err)
 	}
 	store, err := hostStore()
 	if err != nil {
@@ -89,6 +95,7 @@ func runFileScan(cmd *cobra.Command, opts *options, failOn string, scan scanFunc
 		}
 		report = exceptions.Apply(report, accepted, time.Now().UTC())
 	}
+	report = applyVEX(report, inv, documents, statements.authors)
 	if err := writeObservedScan(cmd.OutOrStdout(), report, inv, opts.format, toolVersion(cmd)); err != nil {
 		return opErr(err)
 	}

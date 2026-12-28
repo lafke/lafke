@@ -279,3 +279,28 @@ func TestHostSnapshotAndDiff(t *testing.T) {
 		t.Errorf("missing data reported as a change:\n%s", out)
 	}
 }
+
+func TestHostAppliesVEXWithoutRemovingFindings(t *testing.T) {
+	saveAdvisories(t, fakeHost(t))
+	path := filepath.Join(t.TempDir(), "vendor.openvex.json")
+	doc := `{"@context":"https://openvex.dev/ns/v0.2.0","author":"Vendor","timestamp":"2026-01-01T00:00:00Z","statements":[
+{"vulnerability":{"name":"CVE-2026-0001"},"products":[{"@id":"pkg:deb/debian/openssl@3.5.1-1"}],"status":"not_affected","justification":"vulnerable_code_not_present"}]}`
+	if err := os.WriteFile(path, []byte(doc), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, code := status(t, "host", "--vex", path); code == 0 {
+		t.Error("--vex accepted without --vex-author")
+	}
+	out, _ := status(t, "host", "--vex", path, "--vex-author", "Vendor", "--format", "json")
+	if err := schemas.Validate("host-report.schema.json", []byte(out)); err != nil {
+		t.Error(err)
+	}
+	var report finding.Report
+	if err := json.Unmarshal([]byte(out), &report); err != nil {
+		t.Fatal(err, out)
+	}
+	i := slices.IndexFunc(report.Findings, func(f finding.Finding) bool { return f.ID == "known-vulnerability:CVE-2026-0001" })
+	if i < 0 || report.Findings[i].Suppressed == nil || report.Findings[i].VEX == nil {
+		t.Fatalf("finding removed or not suppressed: %s", out)
+	}
+}
