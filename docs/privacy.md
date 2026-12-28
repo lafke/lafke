@@ -153,6 +153,11 @@ score. Nothing is written to `lafke.lock`.
 `lafke artifact` reads only the files it is given, sends nothing about them and uses no
 network. See [artifact scanning](artifact.md).
 
+`lafke rootfs` and `lafke container --scanner native --archive` use no network.
+Without `--archive`, the native analysis asks the named registry for that image, over
+HTTPS and without credentials, and needs `--network allow-all`. See
+[container scanning](container.md).
+
 `lafke host` and `lafke security --host` read installed software and settings and
 match them on the machine. The scan uses no network and sends nothing. Only
 `lafke host db update` downloads public advisory feeds; the requests carry no

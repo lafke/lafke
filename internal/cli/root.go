@@ -92,6 +92,7 @@ func NewRoot(version, commit, date string) *cobra.Command {
 	root.AddCommand(newCSPMCommand(opts))
 	root.AddCommand(newBaselineCommand(opts))
 	root.AddCommand(newContainerCommand(opts))
+	root.AddCommand(newRootfsCommand(opts))
 	root.AddCommand(newRemediateCommand(opts))
 	root.AddCommand(newFixPRCommand(opts))
 	root.AddCommand(newWatchCommand(opts))

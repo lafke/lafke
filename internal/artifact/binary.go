@@ -136,6 +136,9 @@ func (s *Scanner) binary(name string, size int64, r io.ReaderAt, h []byte) {
 		}
 		break
 	}
+	if s.Installed && !isGo && !rust {
+		return
+	}
 	if !isGo && !rust {
 		s.unchecked("no dependency list is embedded in the binary, so what it was built from is unknown", name)
 	}
@@ -147,7 +150,7 @@ func (s *Scanner) binary(name string, size int64, r io.ReaderAt, h []byte) {
 		}
 	}
 	s.record(file, size, r)
-	if images[0].program {
+	if images[0].program && !s.Installed {
 		s.hardening(name, format, file.Protections, images[0].library)
 	}
 }

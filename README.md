@@ -12,6 +12,7 @@ never uploaded.
   or Markdown.
 - **Host**: `host` checks this machine's installed software and security settings.
 - **Artifacts**: `artifact` scans built binaries and packages for vulnerable dependencies.
+- **Containers**: `container` and `rootfs` scan images and root file systems.
 
 ## Install
 
@@ -65,6 +66,7 @@ lafke security . --format sarif
 lafke host db update         # download advisories for this machine
 lafke host                   # vulnerable software and risky settings
 lafke artifact ./dist        # vulnerable dependencies in built files
+lafke rootfs ./rootfs         # an unpacked root file system
 ```
 
 Run `lafke --help` for all commands, and `--offline` to skip remote lookups.
@@ -161,6 +163,7 @@ keeps the cache. Project files such as `lafke.lock` are never touched.
 - [Trust model](docs/trust-model.md) and [threat model](docs/threat-model.md)
 - [Host scanning](docs/host.md): what `lafke host` checks and does not check
 - [Artifact scanning](docs/artifact.md): what `lafke artifact` reads and reports
+- [Container scanning](docs/container.md): `lafke container` and `lafke rootfs`
 - [Lockfile format](docs/lockfile.md) and [specification](docs/specification.md)
 - [Privacy](docs/privacy.md): what leaves your machine, and what does not
 - [Enterprise](docs/enterprise.md)

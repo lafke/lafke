@@ -49,6 +49,11 @@ type Result struct {
 // Scanner accumulates the result of examining files.
 type Scanner struct {
 	Result
+	// Installed scans a whole system and not a build output: only what is installed
+	// there is listed, and binaries are not judged for hardening.
+	Installed bool
+	// Skip leaves a file out, such as one an operating system package owns.
+	Skip     func(name string) bool
 	ctx      context.Context
 	limits   Limits
 	files    int
@@ -66,7 +71,13 @@ func NewScanner(ctx context.Context, limits Limits) *Scanner {
 
 // failed records that something that should have been read was not.
 func (s *Scanner) failed(detail, file string) {
-	n := note{"artifact", inventory.StatusFailed, detail}
+	status := inventory.StatusFailed
+	// A system carries test data and odd files that no program loads; in a build
+	// output every damaged file matters.
+	if s.Installed && strings.HasPrefix(detail, "damaged") {
+		status = inventory.StatusUnchecked
+	}
+	n := note{"artifact", status, detail}
 	s.notes[n] = append(s.notes[n], file)
 }
 
@@ -121,6 +132,9 @@ func (s *Scanner) Dir(fsys fs.FS, prefix string) {
 			return nil
 		}
 		if !d.Type().IsRegular() {
+			return nil
+		}
+		if s.Skip != nil && s.Skip(name) {
 			return nil
 		}
 		if !s.take(prefix + name) {
@@ -278,6 +292,9 @@ func (s *Scanner) examine(name string, size int64, r io.ReaderAt, depth int) {
 		s.metadata(metadataKind(name), name, raw)
 	case isELF(h) || isPE(h) || isMachO(h):
 		s.binary(name, size, r, h)
+	case s.Installed && !slices.Contains(javaArchives, ext):
+		// A package archive lying in an image is not installed software.
+		return
 	case isZip(h) && (slices.Contains(javaArchives, ext) || slices.Contains(zipPackages, ext)):
 		s.zip(name, size, r, depth)
 	case isGzip(h) && packageTarball(name):
