@@ -809,7 +809,43 @@ func (m *matcher) tools() {
 				return fmt.Sprintf("Update %s to %s or later, or remove this installation.", name, fixed)
 			},
 		}, records)
+		if c.Name == "node" {
+			m.nodeRecords(c, records)
+		}
 	}
+}
+
+// nodeRecords adds what Node.js's CVE records name and its advisory index does not yet
+// list. The feed is optional, so without it the newest may be missed.
+func (m *matcher) nodeRecords(c inventory.Component, indexed []advisory.Record) {
+	if m.dataset(cveData, false) == nil {
+		// The installs were judged against the index, so what is missing is a data source.
+		const lag = "; Node.js's advisory index can lag the CVE records this feed has"
+		for i, k := range m.out.Checks {
+			if k.Name == "data:"+cveData && !strings.HasSuffix(k.Detail, lag) {
+				m.out.Checks[i].Detail += lag
+			}
+		}
+		return
+	}
+	listed := map[string]bool{}
+	for _, r := range indexed {
+		listed[r.ID] = true
+	}
+	var records []advisory.Record
+	for _, r := range m.records(cveData, "node") {
+		if !listed[r.ID] {
+			records = append(records, r)
+		}
+	}
+	m.evaluate(target{
+		dataset: cveData, ecosystem: "tool", version: c.Version, name: c.Name, arch: c.Arch,
+		subject: "host:tool:" + c.Name + "@" + c.Version, platform: m.inv.OS.ID,
+		evidence: fmt.Sprintf("%s (%s)", c.Evidence, c.Origin), paths: c.Paths,
+		remedy: func(fixed string) string {
+			return fmt.Sprintf("Update %s to %s or later, or remove this installation.", c.Name, fixed)
+		},
+	}, records)
 }
 
 // enrich adds exploitation signals and NVD scores, which change nothing about what applies.

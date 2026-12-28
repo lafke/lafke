@@ -30,7 +30,7 @@ const (
 
 // cveCNAs are the numbering authorities whose own records lafke reads, and the needle
 // that lets every other record be skipped without parsing it.
-var cveCNAs = [][]byte{[]byte(`"apple"`), []byte(`"openssl"`), []byte(`"PSF"`), []byte(`"php"`), []byte(`"git"`)}
+var cveCNAs = [][]byte{[]byte(`"apple"`), []byte(`"openssl"`), []byte(`"PSF"`), []byte(`"php"`), []byte(`"git"`), []byte(`"openjs"`)}
 
 // cve downloads the whole list and keeps the records of the CNAs that publish machine
 // readable versions for their own products.
@@ -55,7 +55,7 @@ func (f *Fetcher) cve(ctx context.Context, d *Dataset) error {
 		return fmt.Errorf("release %q has no full archive", release.Tag)
 	}
 	d.URL = url
-	d.Window = "covers CVE records published by Apple, OpenSSL, the Python Software Foundation, the PHP Group and the git project; " +
+	d.Window = "covers CVE records published by Apple, OpenSSL, the Python Software Foundation, the PHP Group, the git project and the OpenJS Foundation for Node.js; " +
 		"CVE is a registered trademark of The MITRE Corporation and the records are used under the CVE terms of use"
 
 	outer, err := f.download(ctx, "GET", url, nil)
@@ -219,6 +219,8 @@ func cveProduct(assigner, vendor, product string) string {
 		return "php"
 	case assigner == "GitHub_M" && vendor == "git" && product == "git":
 		return "git"
+	case assigner == "openjs" && vendor == "nodejs" && product == "node":
+		return "node"
 	}
 	return ""
 }

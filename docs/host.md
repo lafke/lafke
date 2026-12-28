@@ -351,9 +351,14 @@ scores are from [FIRST](https://www.first.org/epss/).
 [CVE List V5](https://github.com/CVEProject/cvelistV5) release on macOS, and elsewhere
 with `--source cve`. The download is several hundred megabytes, needs about 1.5 GB of
 free temporary space, and keeps only the records that Apple, OpenSSL, the Python Software
-Foundation, the PHP Group and the git project publish as CVE Numbering Authorities. The
+Foundation, the PHP Group, the git project and the OpenJS Foundation (for Node.js)
+publish as CVE Numbering Authorities. The
 [CVE terms of use](https://www.cve.org/legal/termsofuse) permit use and redistribution
 with attribution. CVE is a registered trademark of The MITRE Corporation.
+
+Node.js installs are matched against the project's advisory index, which can lag the
+CVE records the project publishes. With this feed loaded, lafke adds the ones the index
+does not list. Without it the scan says that the newest may be missed.
 
 Lafke never requests a page from Apple: its
 [website terms](https://www.apple.com/legal/internet-services/terms/site.html) restrict

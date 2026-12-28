@@ -587,3 +587,23 @@ func TestARangelessRecordDefersToAFixedOne(t *testing.T) {
 		t.Fatal(got)
 	}
 }
+
+func TestNodeCVERecordsFillTheAdvisoryIndex(t *testing.T) {
+	index := set("nodejs", advisory.Record{Package: "node", ID: "CVE-1", Status: advisory.Fixed, Introduced: "22.0.0", Fixed: "22.23.2"})
+	feed := set("cve",
+		// The index has this one and names no release of 20, so its record is not used.
+		advisory.Record{Package: "node", ID: "CVE-1", Status: advisory.Fixed, Fixed: "22.23.2"},
+		advisory.Record{Package: "node", ID: "CVE-2", Status: advisory.Fixed, Fixed: "22.23.5"},
+	)
+	inv := inventory.Inventory{OS: inventory.OS{Family: "linux", ID: "debian"}, Components: []inventory.Component{
+		{Kind: inventory.KindTool, Name: "node", Version: "20.20.2", Origin: "binary"}}}
+	r := matcher.Match(inv, loader(nil, index, feed), now)
+	if got := keys(r); !slices.Contains(got, "known-vulnerability:CVE-2 host:tool:node@20.20.2") ||
+		slices.Contains(got, "known-vulnerability:CVE-1 host:tool:node@20.20.2") {
+		t.Fatalf("got %v", got)
+	}
+	without := matcher.Match(inv, loader(nil, index), now)
+	if got := checkStatus(without, "data:cve"); len(got) != 1 || !strings.Contains(got[0], "can lag") {
+		t.Fatalf("%v %+v", got, without.Checks)
+	}
+}
