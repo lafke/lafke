@@ -89,7 +89,11 @@ func (s Store) manifestPath(id string) string {
 
 func (s Store) manifest(id string) (manifest, error) {
 	var m manifest
-	raw, err := os.ReadFile(s.manifestPath(id))
+	var raw []byte
+	err := retried(func() (err error) {
+		raw, err = os.ReadFile(s.manifestPath(id))
+		return err
+	})
 	if errors.Is(err, fs.ErrNotExist) {
 		return m, ErrMissing
 	}
@@ -138,12 +142,17 @@ func (s Store) writeManifest(m manifest) error {
 	return replace(tmp.Name(), s.manifestPath(m.ID))
 }
 
-// replace renames from over to. Windows does not replace a file that is open, and a
-// scan holds a manifest open for the moment it reads it, so there the rename is retried.
+// replace renames from over to.
 func replace(from, to string) error {
+	return retried(func() error { return os.Rename(from, to) })
+}
+
+// retried runs a file operation again for a moment on Windows, which neither replaces
+// a file that is open nor opens one that is being replaced.
+func retried(op func() error) error {
 	for attempt := 0; ; attempt++ {
-		err := os.Rename(from, to)
-		if err == nil || runtime.GOOS != "windows" || attempt == 40 {
+		err := op()
+		if err == nil || errors.Is(err, fs.ErrNotExist) || runtime.GOOS != "windows" || attempt == 40 {
 			return err
 		}
 		time.Sleep(25 * time.Millisecond)
@@ -242,7 +251,7 @@ func (s Store) save(d Dataset, inputs []Input) error {
 			next.Previous = old.Previous
 		}
 	}
-	if err := os.Rename(w.file.Name(), filepath.Join(s.Dir, next.Current.File)); err != nil {
+	if err := replace(w.file.Name(), filepath.Join(s.Dir, next.Current.File)); err != nil {
 		return err
 	}
 	if err := s.writeManifest(next); err != nil {
