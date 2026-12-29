@@ -1,205 +1,379 @@
 # Lafke
 
-Lafke records the trust decision for each dependency in `lafke.lock`, fails CI
-when that state drifts, and analyzes your own source code for vulnerabilities, committed
-secrets and unsafe infrastructure settings. Analysis runs locally; your source code is
-never uploaded.
+Lafke is a command-line security scanner that also records why you trust your
+dependencies. It writes that state to `lafke.lock` and fails CI when it changes, so a new
+publisher, a different digest or a new install script gets reviewed even if no advisory
+exists for it.
 
-- **Dependency trust**: `lock` records who and what you trust, `verify` fails when it drifts.
-- **Vulnerabilities**: `audit` checks dependencies against OSV and ranks findings by severity.
-- **Source code**: `sast` finds vulnerabilities, secrets and unsafe infrastructure settings.
-- **One report**: `security` combines all of the above; output as text, JSON, SARIF, JUnit
-  or Markdown.
-- **Host**: `host` checks this machine's installed software and security settings.
-- **Artifacts**: `artifact` scans built binaries and packages for vulnerable dependencies.
-- **Containers**: `container` and `rootfs` scan images and root file systems;
-  `container` can require a cosign signature.
+- **Dependency trust**: record digests, vulnerabilities and, where the registry provides
+  them, provenance, signatures, ownership and capabilities. Detect drift from that record.
+- **Local source analysis**: follow untrusted input across functions and files, find
+  committed secrets and check infrastructure files. Your code is analyzed on your machine.
+- **One report**: `lafke security` ranks dependency, source, secret and infrastructure
+  findings by severity.
 
-## Install
+## Quick start
+
+### macOS and Linux
+
+You need `curl` and the [GitHub CLI](https://cli.github.com) (`gh`), signed in with
+`gh auth login`. The installer uses `gh` to verify the GitHub attestation of what it
+downloads, and stops if it cannot. amd64 and arm64 are supported.
 
 ```sh
 curl -fsSL https://lafke.sh/install | sh
-# a specific version
-curl -fsSL https://lafke.sh/install | sh -s -- --version v0.1.1
 ```
 
-The installer supports macOS and Linux (amd64 and arm64), checks the SHA-256 of the
-download, verifies its GitHub attestation, and installs to `/usr/local/bin` or, if that is
-not writable, `~/.local/bin`. Set `INSTALL_DIR` to choose another directory.
+This installs `lafke` and its source analysis engine. It uses `/usr/local/bin`, or
+`~/.local/bin` if that is not writable; set `INSTALL_DIR` to choose another directory. If
+the installer says the directory is not on your `PATH`, add it.
 
-Attestation verification needs the [GitHub CLI](https://cli.github.com) (`gh`), signed in
-with `gh auth login`; without it the installer stops. Pass `--skip-attestation` to install
-without verifying. Windows builds are published as zip archives on the
-[releases page](https://github.com/lafke/lafke/releases).
+Then scan a project:
 
-Two executables work together:
+```sh
+cd your-project
+lafke security
+```
 
-- `lafke`: the command-line interface (this repository).
-- `lafke-engine`: the source-code analysis engine that `lafke` starts for
-  `sast`, `security`, `chain` and related commands. It is released separately, from
-  [lafke/engine-releases](https://github.com/lafke/engine-releases).
+No configuration or `lafke.lock` is needed. A report looks like this:
 
-The installer runs `lafke engine install` for you (`--skip-engine` leaves it out). That
-command downloads the newest engine that speaks this `lafke`'s protocol, checks its
-sha256 and its GitHub attestation, and keeps it in the user cache. `lafke engine update`
-installs a newer one and removes the old ones, `lafke engine list` shows the published
-releases that fit, and `lafke engine status` shows which engine is in use. An installed
-version is not downloaded again unless you pass `--force`. Set `LAFKE_ENGINE_VERSION` to pin
-a version. `lafke doctor` reports an engine that is missing or that this `lafke` cannot
-use. The GitHub Action installs the engine for `sast` and `security`; its `engine-version`
-input pins a release. Releases before the engine
-was split out shipped it next to `lafke`, and that copy wins over installed ones;
-`lafke engine update` installs the newest engine and removes that copy.
+```text
+4 findings (1 high, 1 medium, 2 low)
 
-`lafke` looks for the engine in this order: `LAFKE_ENGINE`, the directory of its own
-executable, the engines installed by `lafke engine install`, then `PATH`. Commands that
-do not analyze source code, such as `scan`, `lock` and `verify`, work without the engine.
+[high] sast:js/command-injection  OS command injection (CWE-78)
+  subject  app.js#<module>/child_process.exec
+  at       app.js:2
+    app.js:2  untrusted data: request query
+    app.js:2  reaches child_process.exec (CWE-78)
+  ...
+findings at or above high: 1
+```
+
+The command exits with status 1 here because a finding is `high` or above. See
+[Reading results](#reading-results).
+
+### Windows
+
+The install script does not support Windows. With `gh` signed in, run this in PowerShell:
+
+```powershell
+gh release download --repo lafke/lafke --pattern lafke_windows_amd64.zip
+gh attestation verify lafke_windows_amd64.zip --repo lafke/lafke
+if ($LASTEXITCODE -eq 0) {
+  Expand-Archive lafke_windows_amd64.zip -DestinationPath lafke
+  .\lafke\lafke.exe engine install
+}
+```
+
+Use `arm64` in the file name on Arm. Add the `lafke` folder to your `PATH`.
+
+To install a specific version, verify the engine more strictly or manage engine versions,
+see [installation](https://lafke.dev/docs/installation) and
+[analysis engine](docs/engine.md).
+
+## What Lafke checks
+
+| Goal | Commands | Finds |
+| --- | --- | --- |
+| Dependency security and trust | `audit`, `scan`, `lock`, `verify`, `diff` | Known vulnerabilities, reported malicious packages, policy violations, trust drift |
+| Source, secrets and infrastructure | `sast`, `security` | Injection and other data-flow flaws, committed credentials, unsafe Dockerfile, Kubernetes, Compose, Terraform and GitHub Actions settings |
+| Host security | `host` | Vulnerable installed software and risky settings on this machine |
+| Artifacts and containers | `artifact`, `container`, `rootfs` | Vulnerable components in built files, images and root file systems |
+| Reports and remediation | `--format`, `sbom`, `vex`, `remediate` | Reports, SBOM and VEX documents, update plans |
+
+`lafke --help` lists every command.
+
+### Source analysis languages
+
+Go, JavaScript and TypeScript, Python, Java, Kotlin, C#, PHP and Ruby.
+
+### Dependency lockfiles
+
+This is a separate list from the source analysis languages. `requirements.txt` and
+`pom.xml` are not read.
+
+| Ecosystem | Files read |
+| --- | --- |
+| JavaScript | `package-lock.json`, `pnpm-lock.yaml`, `yarn.lock`, `bun.lock`, `deno.lock` |
+| Python | `uv.lock`, `poetry.lock`, `pdm.lock`, `Pipfile.lock` |
+| Go, Rust | `go.mod` and `go.sum`, `Cargo.lock` |
+| JVM, .NET | `gradle.lockfile`, `packages.lock.json` |
+| PHP, Ruby | `composer.lock`, `Gemfile.lock` |
+| Swift, Objective-C, C and C++ | `Package.resolved`, `Podfile.lock`, `conan.lock` |
+| R, Julia, Haskell | `renv.lock`, `Manifest.toml`, `cabal.project.freeze` |
+| Dart, Elixir | `pubspec.lock`, `mix.lock` |
+
+Reading a lockfile does not mean every check applies to it:
+
+- CocoaPods, Conan and Deno's JSR and URL dependencies are tracked for drift, but their
+  vulnerabilities are not looked up.
+- Packages that cannot be shown to come from a public registry are not sent for lookup
+  and stay `unknown`.
+- Provenance and signature evidence is collected for npm registry packages and PyPI only.
+
+See the [trust model](docs/trust-model.md#evidence-lafke-records).
 
 ## Usage
 
+Commands take a project directory and default to the current one.
+
+### Scan a whole project
+
 ```sh
-lafke scan .                 # dependency trust report
-lafke lock .                 # write lafke.lock
-lafke verify .               # fail when the lock drifts
-lafke audit .                # dependency vulnerabilities by severity
-lafke sast .                 # find vulnerabilities in your source
-lafke security . --format sarif
-lafke host db update         # download advisories for this machine
-lafke host                   # vulnerable software and risky settings
-lafke host --runtime --prioritize  # what is running and listening, most urgent first
-lafke artifact ./dist        # vulnerable dependencies in built files
-lafke rootfs ./rootfs         # an unpacked root file system
-lafke host snapshot > a.json   # later: lafke host diff a.json
-lafke remediate report.json    # plan updates from a host or artifact report
+lafke security
+lafke security . --host            # include this machine
 ```
 
-On Windows, `lafke host` does not check for operating system vulnerabilities yet, and
-reports the scan as incomplete. See [docs/host.md](docs/host.md#windows).
+Needs the analysis engine. Source analysis is offline; dependency lookups use the network
+unless you pass `--offline`, which leaves vulnerabilities unchecked.
 
-Run `lafke --help` for all commands, and `--offline` to skip remote lookups. A report
-without findings does not show that there is no vulnerability: read what it says it
-could not check.
-Exit code 0 means success, 1 a trust violation or finding, 2 an operational error.
-[`examples/`](examples/) walks the lock, update and verify loop for each package manager.
+### Record dependency trust and detect changes
 
-### Source analysis details
+```sh
+lafke lock      # write lafke.lock; commit it
+lafke verify    # exit 1 if the trust state has drifted
+lafke diff      # show what changed
+lafke scan      # exit 1 on current policy violations, even recorded ones
+```
 
-Use `lafke engine info` for the selected executable or
-`lafke engine info --format json` for one JSON object. It gives the absolute
-`path`, lowercase hex `sha256`, engine `version`, `protocol` and `build`
-(null on older engines). The CLI hashes the file before and after running
-`version` and fails if the digests differ. Inspection runs the selected
-executable, so use a trusted path. Existing `engine status` output is unchanged.
+`lafke.lock` does not replace your package manager's lockfile. That file fixes which
+versions are installed; `lafke.lock` records what was known about each of them when you
+accepted it. Keep both.
 
-The engine reports `build.revision` (full Git commit), `dirty` (including
-nonignored untracked files), Rust target `os` and `arch`, Cargo `profile`
-family and boolean `research`, `rulepack_tool` and `release_rulepacks`.
-Unknown revision or working tree state is null. A dirty build can differ
-from its commit. Neither these claims nor a local hash verifies distribution
-provenance. Verify an attestation separately.
+`lock` writes the file but exits 1 if any dependency is `untrusted` or `unknown`, which
+includes every dependency under `--offline`. Review them, or pass `--no-fail` to record
+the state anyway. None of these commands needs the engine. [`examples/`](examples/) walks
+through the lock, update and verify loop.
 
-Use `lafke sast . --analysis-output ../analysis.json` or the same flag with
-`security`. The separate JSON file preserves engine findings and evidence in
-their original order, before imports, exceptions and policy changes. It can
-contain sensitive paths and findings. Keep it outside the scanned tree.
+### Scan source code
 
-The CLI adds `outcome` to the separate analysis file. Read it alongside
-the original `status` and findings. Older CLI reports can omit it.
+```sh
+lafke sast
+```
 
-| Outcome | Source analysis |
+Needs the analysis engine, and works offline. A file that cannot be analyzed is reported,
+and the command exits 2, so an unfinished analysis does not pass.
+
+### Check this machine
+
+```sh
+lafke host db update        # download advisories
+lafke host                  # installed software and security settings
+lafke host --runtime        # also what is running and listening (Linux only)
+```
+
+Scanning uses no network and no engine. Run `db update` first, or the report says the
+checks could not run. Some feeds are large, and on macOS the download is several hundred
+megabytes. See [host scanning](docs/host.md).
+
+### Check built files
+
+```sh
+lafke host db update --source libraries
+lafke artifact ./dist
+```
+
+Reads binaries and packages without running them. A file without an embedded dependency
+list is reported as unchecked. See [artifact scanning](docs/artifact.md).
+
+### Scan a container image or root file system
+
+`lafke container` has two scanners:
+
+| | Default (`--scanner trivy`) | `--scanner native` |
+| --- | --- | --- |
+| Needs | [Trivy](https://trivy.dev) and its databases, installed separately | Advisories from `lafke host db update` |
+| Signature verification | No | Yes, for registry images |
+
+```sh
+# Default scanner: runs Trivy
+lafke container nginx:latest --network allow-all
+
+# Native scanner: a saved image, no network during the scan
+docker save alpine:3.22 -o image.tar
+lafke host db update --source alpine:v3.22 --source eol
+lafke container --scanner native --archive image.tar
+
+# Native scanner: an unpacked Linux root file system
+lafke rootfs ./rootfs
+```
+
+Download the advisories for the distribution inside the image. A registry image needs
+`--network allow-all` with either scanner. See
+[container scanning](docs/container.md) for private images and cosign signatures.
+
+### Get JSON or SARIF
+
+```sh
+lafke audit --format json
+lafke security --format sarif --output results.sarif
+lafke sbom export > bom.cdx.json    # needs lafke.lock
+```
+
+`--format` takes `text`, `json`, `sarif`, `junit` or `markdown`. JSON Schemas are in
+[`schemas/`](schemas/). `scan --format json` prints the lock document. Reports can contain
+paths, code locations and installed software, so check them before sharing.
+
+## Reading results
+
+| Exit status | Meaning |
 | --- | --- |
-| `complete` | Finished without a reported gap or incomplete marker |
-| `partial` | Reported gaps without a stop or incomplete marker |
-| `incomplete` | Budget or other stop, or a `sast:analysis-incomplete` or `sast:secrets-unchecked` finding |
-| `timeout`, `cancelled` | Cooperative deadline or cancellation, even with a stop marker |
-| `failed` | Source invocation or response validation failed. Only `status` and `outcome` are written, both `failed` |
-| `unknown` | Legacy results without evidence of incompleteness |
+| 0 | No finding at or above the threshold, or no trust drift |
+| 1 | Findings at or above the threshold, a policy violation or trust drift |
+| 2 | An operational error, or a required check that did not finish |
 
-A process killed externally may leave no report. Use a fresh output path
-and check process exit separately. Errors outside source analysis can
-still fail the command. Count marker findings separately from file states.
-`progress.source_files_processed` counts visits including skips, and
-`discovered_files` can itself be partial after a stop. Their ratio is
-undefined for zero discoveries. It does not measure semantic coverage.
-Function lowering gaps, SSA projection and unknown memory effects require
-separate research instrumentation. The public report makes no estimate
-for missing measurements and does not expose the Research API.
+`security`, `sast`, `audit`, `host`, `artifact`, `container` and `rootfs` use `--fail-on`
+(default `high`): lower findings are reported without failing the command. `--no-fail`
+ignores findings, but not operational errors or unfinished scans.
 
-Check `status` first. A `finished` run can still exclude files. A `partial` run
-has gaps, such as unresolved calls or imports. The CLI warns on stderr and
-counts file entries marked `incomplete` even when no finding describes the gap.
-Inspect `coverage.files` and
-the unresolved references in `coverage`, work counters in `progress`, stage
-times in microseconds in `stage_us`, `parser_bytes` and optional `process_memory`
-in KiB. Gaps alone do not change severity or exception rules. Unsuppressed
-`sast:analysis-incomplete` findings still cause exit 2.
+A report without findings does not show that the software is safe. Also read what was not
+checked:
 
-Set `--analysis-timeout-ms` or `--max-project-work` for cooperative limits.
-Omitting a limit leaves it unlimited. Zero allows no work of that kind.
-A `stopped` run writes available findings and exits 2 even with `--no-fail`.
-See `progress.stop` for the stage and reason. Older engines provide only
-`status: legacy` and findings. They cannot enforce limits, so requesting
-one with an older engine returns an error.
+- **Unchecked**: unsupported or not requested, such as `dependencies-unchecked`.
+- **Incomplete**: a check that should have run could not, such as `scan-incomplete`.
+- **Failed**: the command could not do its work.
 
-Use `--sarif-output results.sarif` with `sast` or `security` to save the final
-report alongside the usual output. The GitHub Action uses this flag when
-available to generate both reports in one scan. It publishes available SARIF
-even when the scan fails, preserving the original failure.
+`trusted` means that a dependency passed the active policy, not that it is harmless. Use
+`lafke explain <package>` to see the evidence, and `lafke accept` to accept a reviewed
+finding until a date.
 
-### In CI
+## CI/CD
+
+### GitHub Actions
 
 ```yaml
-- uses: lafke/lafke@v0.1.0
-  with:
-    command: security
+permissions:
+  contents: read
+  security-events: write   # upload SARIF
+  pull-requests: write     # comment the report on pull requests
+  # actions: read          # also required for SARIF upload in private repositories
+
+jobs:
+  lafke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: lafke/lafke@v0.2.0
+        with:
+          command: security
+          sarif: "true"
 ```
 
-A [pre-commit](https://pre-commit.com) hook is provided in
-[`.pre-commit-hooks.yaml`](.pre-commit-hooks.yaml).
+- `command` defaults to `all`, which runs `scan`, `diff` and `verify` and needs a
+  committed `lafke.lock`. `security` needs no lockfile, and does not check trust drift.
+- `sarif: "true"` uploads to code scanning, which private repositories need GitHub Code
+  Security for. With `command: sast` or `security` the SARIF holds that report; with any
+  other command it holds `audit` findings, not drift.
+- `comment` defaults to `true`; set it to `"false"` to drop `pull-requests: write`.
+- Pull requests from forks get a read-only token, so the upload and comment fail without
+  failing the job.
+- The step fails with status 1 for both findings and operational errors. Read the log to
+  tell them apart.
+
+All inputs and outputs are in [`action.yml`](action.yml) and the
+[CI integration guide](https://lafke.dev/docs/ci-integration).
+
+### pre-commit
+
+```yaml
+repos:
+  - repo: https://github.com/lafke/lafke
+    rev: v0.2.0
+    hooks:
+      - id: lafke-verify
+      - id: lafke-audit
+```
+
+The [pre-commit](https://pre-commit.com) hooks check dependencies only. They run when a
+lockfile or `lafke.lock` is staged, and look packages up online unless you add
+`args: [--offline]`.
+
+On other CI systems, install Lafke and run the command you need; the exit status is the
+result.
+
+## Privacy and limitations
+
+Source analysis does not upload your code. That does not mean every command stays
+offline:
+
+| Activity | Network use |
+| --- | --- |
+| `sast` | None |
+| Dependency checks (`scan`, `lock`, `verify`, `audit`, `security`, ...) | By default, public package names and versions go to OSV and package registries |
+| `host db update` | Downloads public advisory feeds; sends no software inventory |
+| `host`, `artifact`, `rootfs` scans | None |
+| Installer, `engine install` | Downloads from GitHub |
+| Opt-in features such as `--prioritize` on `audit`, `--scorecard`, live HTTP or cloud checks, publishing and the control plane | Contact the services you select, and can send findings or other data |
+
+The default network mode is `public-only`. `--offline` skips remote lookups, so evidence
+that needs them is `unknown` or unchecked, not clean. See [privacy](docs/privacy.md).
+
+Known limits:
+
+- Windows operating system vulnerabilities are not checked. `lafke host` reports the scan
+  as incomplete on Windows.
+- Runtime exposure (`host --runtime`) works on Linux only.
+- Advisory coverage differs between operating systems; see
+  [host scanning](docs/host.md#what-is-checked).
+- Source analysis does not model every language feature, and can report false positives.
+  See the [threat model](docs/threat-model.md#does-not-protect-against).
+
+## Documentation
+
+**Get started**
+
+- [Getting started](https://lafke.dev/docs/getting-started) and
+  [installation](https://lafke.dev/docs/installation)
+- [Commands](https://lafke.dev/docs/commands)
+- [Examples for each package manager](examples/)
+
+**Scan**
+
+- [Analysis engine and source analysis](docs/engine.md)
+- [Host](docs/host.md), [artifacts](docs/artifact.md) and
+  [containers](docs/container.md)
+- [Vulnerability data sources](docs/data-sources.md)
+
+**Understand trust and data**
+
+- [Trust model](docs/trust-model.md) and [threat model](docs/threat-model.md)
+- [Lockfile](docs/lockfile.md) and [specification](docs/specification.md)
+- [Privacy](docs/privacy.md)
+
+**Operate**
+
+- [CI integration](https://lafke.dev/docs/ci-integration)
+- [Enterprise deployment](docs/enterprise.md)
 
 ## Uninstall
 
 ```sh
+lafke uninstall --dry-run   # list what would be removed
 lafke uninstall
 ```
 
-This removes the `lafke` executable, the `lafke-engine` next to it, the engines
-downloaded by `lafke engine install`, the response cache and the host advisory database. `--dry-run` lists what would go, `--yes` skips the prompt, `--keep-cache`
-keeps the cache. Project files such as `lafke.lock` are never touched.
+This removes the executables, downloaded engines, caches and advisory database. It does
+not touch project files such as `lafke.lock`.
 
-## Documentation
+## Contributing
 
-- [Trust model](docs/trust-model.md) and [threat model](docs/threat-model.md)
-- [Host scanning](docs/host.md): what `lafke host` checks and does not check
-- [Artifact scanning](docs/artifact.md): what `lafke artifact` reads and reports
-- [Container scanning](docs/container.md): `lafke container` and `lafke rootfs`
-- [Lockfile format](docs/lockfile.md) and [specification](docs/specification.md)
-- [Privacy](docs/privacy.md): what leaves your machine, and what does not
-- [Enterprise](docs/enterprise.md)
-
-## Development
+This repository holds the CLI. With the Go version in [`go.mod`](go.mod):
 
 ```sh
-go vet ./...
+go build ./cmd/lafke
 go test ./...
 ```
 
-Building this repository gives you the CLI only. The engine lives in a separate,
-private repository; tests that need it are skipped unless `LAFKE_ENGINE` points to a
-`lafke-engine` executable; `lafke engine install` fetches a released one.
-`go run ./scripts/package <goos> <goarch> <version>` builds the CLI release archive.
+The analysis engine's source is private. Tests that need it are skipped unless
+`LAFKE_ENGINE` points to a `lafke-engine` executable, such as one downloaded by
+`lafke engine install`. Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull
+request.
 
-Read [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
-[SECURITY.md](SECURITY.md) to report a vulnerability.
+## Security
+
+Report vulnerabilities privately as described in [SECURITY.md](SECURITY.md), which also
+explains how to verify a release.
 
 ## License
 
 Apache-2.0. See [LICENSE](LICENSE).
-
-For stricter Engine provenance, pass `--require-release-workflow` to
-`lafke engine install` or `lafke engine update`. This downloads even a cached
-version and checks the manifest, archive and executable with both `--repo` and
-`--signer-workflow lafke/engine-releases/.github/workflows/release.yml`.
-Use a GitHub CLI that lists this flag in `gh attestation verify --help`.
-Unsupported versions and signer mismatches stop installation. This option
-conflicts with `--skip-attestation`. Offline analysis is unchanged.
