@@ -14,7 +14,8 @@ lafke host --prioritize
 lafke security . --host         # add the machine to a project report
 ```
 
-`lafke security` scans the machine only with `--host`.
+`lafke security` scans the machine only with `--host`. An incomplete host check then
+fails `security` with status 2, as it fails `host`, even with `--no-fail`.
 
 ## Privacy and safety
 

@@ -360,3 +360,13 @@ func TestOutputReachesNestedCommands(t *testing.T) {
 	}
 	runCLI(t, "host", "diff", out, out)
 }
+
+// An incomplete host scan fails the unified report as it fails lafke host.
+func TestSecurityHostWithoutDatabaseIsIncomplete(t *testing.T) {
+	enginetest.Require(t)
+	fakeHost(t)
+	out, err := runCLIErr(t, "security", t.TempDir(), "--host", "--offline", "--no-fail")
+	if err == nil || !strings.Contains(err.Error(), "host scan incomplete") {
+		t.Fatalf("err = %v\n%s", err, out)
+	}
+}

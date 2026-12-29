@@ -228,6 +228,12 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			if err := incompleteErr(report); err != nil {
 				return err
 			}
+			if scanHost {
+				// Host findings keep their prefix, so judge them as lafke host does.
+				if err := scanIncompleteErr(finding.Report{Tool: "host", Findings: report.Findings}); err != nil {
+					return err
+				}
+			}
 			if !opts.noFail {
 				if n := report.AtLeast(threshold); n > 0 {
 					return trustErr("findings at or above %s: %d", threshold, n)
