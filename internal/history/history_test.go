@@ -37,6 +37,13 @@ func TestDeletedCredentialAndBudgets(t *testing.T) {
 	if e != nil || len(r.Findings) != 1 || r.Findings[0].ID != "history:secrets/aws-access-key" || strings.Contains(r.Findings[0].Detail, token) {
 		t.Fatal(r, e)
 	}
+	t.Run("missing engine", func(t *testing.T) {
+		t.Setenv("LAFKE_ENGINE", filepath.Join(t.TempDir(), "missing"))
+		r, err := history.Scan(t.Context(), history.Options{Path: dir, Revision: "HEAD", MaxCommits: 10, MaxBlobs: 10})
+		if err == nil || len(r.Findings) != 1 || r.Findings[0].ID != "history:analysis-incomplete" {
+			t.Fatal("engine failure must mark the scan incomplete")
+		}
+	})
 	if _, e := os.Stat(p); !os.IsNotExist(e) {
 		t.Fatal("working tree restored historical secret")
 	}
@@ -57,6 +64,27 @@ func TestDeletedCredentialAndBudgets(t *testing.T) {
 	}
 	if _, e := history.Scan(context.Background(), history.Options{Path: dir, Revision: "HEAD", MaxCommits: 10, MaxBlobs: 10}); e == nil {
 		t.Fatal("shallow history passed as complete")
+	}
+	if err := os.Remove(filepath.Join(dir, ".git", "shallow")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(strings.Repeat("a", 2001)), 0600); err != nil {
+		t.Fatal(err)
+	}
+	git("add", "notes.txt")
+	git("commit", "-qm", "add long line fixture")
+	partial, err := history.Scan(t.Context(), history.Options{Path: dir, Revision: "HEAD", MaxCommits: 10, MaxBlobs: 10})
+	if err == nil {
+		t.Fatal("unchecked line passed as complete")
+	}
+	var reason bool
+	for _, f := range partial.Findings {
+		if f.ID == "history:secrets-unchecked" {
+			reason = strings.Contains(f.Detail, "2000") && !strings.Contains(f.Detail, "Credential pattern")
+		}
+	}
+	if !reason {
+		t.Fatal("missing unchecked line reason")
 	}
 
 }

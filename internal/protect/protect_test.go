@@ -36,6 +36,15 @@ func TestIndexContentAndAuthenticatedException(t *testing.T) {
 		t.Fatal("secret disclosed")
 	}
 	f := r.Findings[0]
+	if !strings.Contains(f.Title, "staged") {
+		t.Fatal("missing staged evidence")
+	}
+	t.Run("missing engine", func(t *testing.T) {
+		t.Setenv("LAFKE_ENGINE", filepath.Join(t.TempDir(), "missing"))
+		if _, err := protect.Staged(t.Context(), dir); err == nil {
+			t.Fatal("unchecked index accepted")
+		}
+	})
 	a := control.Approval{ID: "exception", Artifact: protect.Artifact(f), Rule: f.ID, Status: "approved", Requester: "developer", Reviewer: "security", Reason: "test-only", Expires: time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}
 	accepted := protect.Apply(r, map[string]control.Approval{"exception": a}, time.Now())
 	if accepted.Findings[0].Suppressed == nil {

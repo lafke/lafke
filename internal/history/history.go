@@ -67,6 +67,7 @@ func Scan(ctx context.Context, o Options) (finding.Report, error) {
 	}
 	seen := map[string]bool{}
 	count := 0
+	unchecked := false
 	for _, commit := range commits {
 		tree, e := git("ls-tree", "-r", "-z", "--full-tree", commit)
 		if e != nil {
@@ -102,6 +103,7 @@ func Scan(ctx context.Context, o Options) (finding.Report, error) {
 				return incomplete("Invalid blob size.")
 			}
 			if size > 512<<10 {
+				unchecked = true
 				found = append(found, finding.Finding{ID: "history:content-unchecked", Severity: finding.SeverityInfo, Title: "Historical blob exceeds secret scanner size limit", Subject: commit + ":" + path})
 				continue
 			}
@@ -112,10 +114,22 @@ func Scan(ctx context.Context, o Options) (finding.Report, error) {
 			if bytes.IndexByte(content[:min(len(content), 8192)], 0) >= 0 {
 				continue
 			}
-			for _, f := range engine.SecretContent(path, content) {
+			results, err := engine.CheckSecretContents([]string{path}, [][]byte{content})
+			if err != nil {
+				return incomplete("The engine could not scan a historical blob. Check the local engine installation and retry.")
+			}
+			for _, f := range results[0] {
+				if f.ID == "sast:secrets-unchecked" {
+					unchecked = true
+				} else if strings.HasPrefix(f.ID, "sast:secrets/") {
+					f.Title = "Possible credential in Git history (CWE-798)"
+					f.Detail = "Credential pattern observed at commit " + commit + ". External exposure is unknown."
+					f.Remediation = "If genuine, revoke and rotate the credential and review access to repository copies."
+				} else {
+					return incomplete("Unexpected engine response during historical content analysis.")
+				}
 				f.ID = "history:" + strings.TrimPrefix(f.ID, "sast:")
 				f.Subject = oid + ":" + path
-				f.Detail = "Credential pattern found in a reachable historical blob; value is not shown. Observed at commit " + commit + "."
 				f.Location = nil
 				found = append(found, f)
 			}
@@ -126,6 +140,9 @@ func Scan(ctx context.Context, o Options) (finding.Report, error) {
 	}
 	if truncated {
 		return incomplete("Commit budget reached; additional reachable commits were not evaluated.")
+	}
+	if unchecked {
+		return incomplete("Some historical text exceeded the scanner's file or line limits.")
 	}
 	return finding.New("history", found), nil
 }

@@ -90,7 +90,16 @@ func Staged(ctx context.Context, path string) (finding.Report, error) {
 		if e != nil {
 			return finding.New("protect", found), e
 		}
-		for _, f := range engine.SecretContent(name, body) {
+		results, err := engine.CheckSecretContents([]string{name}, [][]byte{body})
+		if err != nil {
+			return finding.New("protect", found), fmt.Errorf("engine could not scan staged content")
+		}
+		for _, f := range results[0] {
+			if f.ID == "sast:secrets-unchecked" {
+				return finding.New("protect", found), fmt.Errorf("staged content was not fully scanned")
+			}
+			f.Title = "Possible credential in staged content (CWE-798)"
+			f.Remediation = "Remove the credential from the index before committing. Rotate it if exposed."
 			f.ID = "protect:" + strings.TrimPrefix(f.ID, "sast:")
 			f.Subject = fields[1] + ":" + name
 			found = append(found, f)

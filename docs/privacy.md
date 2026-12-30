@@ -348,3 +348,10 @@ and a pinned public key without contacting a signer or registry. Exact artifact
 identities, digests and authenticated provenance fields can enter `lafke.lock`;
 local manifest/key file paths do not. The public-key fingerprint affects the
 policy digest. Offline mode continues to skip all remote evidence collection.
+
+Git history checks report one observation per unique blob and rule location.
+A reachable commit establishes that Git recorded the content. It cannot show
+who accessed it. Staged checks inspect the index even if the working copy has
+changed. Both checks return an operational error when the engine fails or
+text exceeds scan limits. History skips binary blobs identified by a NUL
+byte in the first 8 KiB.

@@ -218,7 +218,23 @@ var secretsWarning sync.Once
 // SecretContents scans several files in one engine run; the result matches the input
 // order. Files that cannot be scanned yield no findings.
 func SecretContents(names []string, contents [][]byte) [][]finding.Finding {
-	out := make([][]finding.Finding, len(names))
+	res, err := CheckSecretContents(names, contents)
+	if err != nil {
+		if !errors.Is(err, ErrNotFound) {
+			secretsWarning.Do(func() {
+				fmt.Fprintf(os.Stderr, "lafke: secret scan skipped, engine failed: %v\n", err)
+			})
+		}
+		return make([][]finding.Finding, len(names))
+	}
+	return res
+}
+
+// CheckSecretContents preserves failures for callers that require complete coverage.
+func CheckSecretContents(names []string, contents [][]byte) ([][]finding.Finding, error) {
+	if len(names) != len(contents) {
+		return nil, errors.New("mismatched secret scan inputs")
+	}
 	req := request{}
 	for i, n := range names {
 		req.Files = append(req.Files, file{Name: n, Content: contents[i]})
@@ -228,17 +244,7 @@ func SecretContents(names []string, contents [][]byte) [][]finding.Finding {
 	if err == nil && len(res) != len(names) {
 		err = fmt.Errorf("engine returned %d results for %d files", len(res), len(names))
 	}
-	if err != nil {
-		// A missing engine is reported where it is required; any other failure would
-		// otherwise look like a scan that found nothing.
-		if !errors.Is(err, ErrNotFound) {
-			secretsWarning.Do(func() {
-				fmt.Fprintf(os.Stderr, "lafke: secret scan skipped, engine failed: %v\n", err)
-			})
-		}
-		return out
-	}
-	return res
+	return res, err
 }
 
 // Calls builds the call graph under root and reports which symbols the entries reach.
