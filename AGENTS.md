@@ -37,6 +37,8 @@ The engine is released on its own schedule: its source is private, so the public
   for every platform; `release.yml` runs it at a `v*` tag, attests provenance and publishes
   the release. The engine is not part of it. Its release tag is independent of this
   repository's.
+- `go run ./scripts/winget`: verifies a release and opens its WinGet update with komac.
+  `.github/workflows/winget.yml` runs it after `release.yml` publishes.
 
 ## Commands
 
