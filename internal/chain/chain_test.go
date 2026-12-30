@@ -143,7 +143,7 @@ func TestCredentialExfilLink(t *testing.T) {
 	if c.Status != chain.Possible {
 		t.Fatalf("status = %s", c.Status)
 	}
-	if want := "an attacker who reaches path-traversal in main.go can read the credential committed there"; c.Summary != want {
+	if want := "an attacker who reaches path-traversal in main.go may read a credential in that file"; c.Summary != want {
 		t.Fatalf("summary = %s", c.Summary)
 	}
 

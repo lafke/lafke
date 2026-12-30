@@ -374,7 +374,7 @@ func summary(a, b classified) string {
 	case a.stage == StageEntry:
 		return fmt.Sprintf("untrusted input can reach %s in %s past %s", b.name, a.file, bareTitle(a.f.Title))
 	case isCredential(b):
-		return fmt.Sprintf("an attacker who reaches %s in %s can read the credential committed there", a.name, a.file)
+		return fmt.Sprintf("an attacker who reaches %s in %s may read a credential in that file", a.name, a.file)
 	default:
 		return fmt.Sprintf("untrusted %s enters %s and composes with %s there", b.source, a.file, a.name)
 	}

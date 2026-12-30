@@ -38,6 +38,9 @@ func (s sourceOptions) analyze(cmd *cobra.Command, path string, assumeParams boo
 		writeErr := os.WriteFile(s.output, []byte(`{"status":"failed","outcome":"failed"}`+"\n"), 0600)
 		return a, errors.Join(err, writeErr)
 	}
+	if err == nil {
+		describeCredentials(cmd.Context(), path, a.Findings)
+	}
 	return a, err
 }
 

@@ -19,7 +19,7 @@ func newChainCommand(opts *options) *cobra.Command {
 		Short: "Correlate source findings into attack chains",
 		Long: `Correlate the findings of lafke sast into attack chains: where attacker-
 controlled data enters the application, which dangerous operations it reaches, and
-which committed credentials an attacker could read on the way.
+which possible credentials an attacker could read on the way.
 
 A chain comes either from one dataflow finding whose trace proves the whole path, or
 from several findings that share a file. A link is confirmed only when both findings

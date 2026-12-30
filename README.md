@@ -8,7 +8,7 @@ exists for it.
 - **Dependency trust**: record digests, vulnerabilities and, where the registry provides
   them, provenance, signatures, ownership and capabilities. Detect drift from that record.
 - **Local source analysis**: follow untrusted input across functions and files, find
-  committed secrets and check infrastructure files. Your code is analyzed on your machine.
+  possible secrets and check infrastructure files. Your code is analyzed on your machine.
 - **One report**: `lafke security` ranks dependency, source, secret and infrastructure
   findings by severity.
 
@@ -76,7 +76,7 @@ see [installation](https://lafke.dev/docs/installation) and
 | Goal | Commands | Finds |
 | --- | --- | --- |
 | Dependency security and trust | `audit`, `scan`, `lock`, `verify`, `diff` | Known vulnerabilities, reported malicious packages, policy violations, trust drift |
-| Source, secrets and infrastructure | `sast`, `security` | Injection and other data-flow flaws, committed credentials, unsafe Dockerfile, Kubernetes, Compose, Terraform and GitHub Actions settings |
+| Source, secrets and infrastructure | `sast`, `security` | Injection and other data-flow flaws, possible credentials, unsafe Dockerfile, Kubernetes, Compose, Terraform and GitHub Actions settings |
 | Host security | `host` | Vulnerable installed software and risky settings on this machine |
 | Artifacts and containers | `artifact`, `container`, `rootfs` | Vulnerable components in built files, images and root file systems |
 | Reports and remediation | `--format`, `sbom`, `vex`, `remediate` | Reports, SBOM and VEX documents, update plans |

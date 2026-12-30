@@ -355,3 +355,10 @@ who accessed it. Staged checks inspect the index even if the working copy has
 changed. Both checks return an operational error when the engine fails or
 text exceeds scan limits. History skips binary blobs identified by a NUL
 byte in the first 8 KiB.
+
+For credential findings, `sast` and `security` read local Git metadata for
+the affected paths. An ignored or untracked file may have earlier copies.
+A tracked file can have unstaged edits, and staged content can differ from
+the working copy. The report keeps the rule severity and does not infer
+external exposure. Git status remains unknown when metadata is unavailable.
+The separate analysis output retains the original engine evidence.
