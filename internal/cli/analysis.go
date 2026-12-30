@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 
 	"github.com/lafke/lafke/internal/engine"
 	"github.com/lafke/lafke/internal/finding"
@@ -57,6 +58,27 @@ func (s sourceOptions) write(cmd *cobra.Command, opts *options, report finding.R
 		if err := writeAnalysis(s.output, a); err != nil {
 			return err
 		}
+	}
+	libraries := a.Coverage.Libraries
+	var gaps []string
+	add := func(n uint64, label string) {
+		if n > 0 {
+			gaps = append(gaps, fmt.Sprintf("%d %s", n, label))
+		}
+	}
+	add(libraries.Rejected, "rejected")
+	add(libraries.OverBudget, "over budget")
+	counts := map[string]uint64{}
+	for _, status := range libraries.Inputs {
+		counts[status]++
+	}
+	add(counts["unreadable"], "unreadable")
+	add(counts["partial"], "partially parsed")
+	add(counts["failed"], "failed")
+	add(counts["interrupted"], "interrupted")
+	add(counts["pending"], "pending")
+	if len(gaps) > 0 {
+		fmt.Fprintf(cmd.ErrOrStderr(), "warning: third-party inputs: %s. See --analysis-output for coverage details.\n", strings.Join(gaps, ", "))
 	}
 	if a.Status == "stopped" {
 		return fmt.Errorf("source analysis stopped before completion")

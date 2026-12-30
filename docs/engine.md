@@ -96,6 +96,11 @@ microseconds in `stage_us`, `parser_bytes` and optional `process_memory` in KiB.
 alone do not change severity or exception rules. Unsuppressed `sast:analysis-incomplete`
 findings still cause exit 2.
 
+When third-party input coverage has gaps, the CLI reports counts by reason on
+stderr without printing paths. Inspect `coverage.libraries` for rejected and
+over-budget counts and per-input parser states. Library inputs are separate
+from the project file count. Older engines may omit this accounting.
+
 Count marker findings separately from file states. `progress.source_files_processed`
 counts visits including skips, and `discovered_files` can itself be partial after a stop.
 Their ratio is undefined for zero discoveries and does not measure semantic coverage.

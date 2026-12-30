@@ -38,7 +38,7 @@ func TestSourceReports(t *testing.T) {
 				coverage := `{"files":[{"path":"main.js","status":"analyzed"}]}`
 				extra := ""
 				if tc.status == "partial" {
-					coverage = `{"files":[{"path":"main.js","status":"incomplete"}],"unresolved_imports":{"main.js":["./other"]}}`
+					coverage = `{"files":[{"path":"main.js","status":"incomplete"}],"unresolved_imports":{"main.js":["./other"]},"libraries":{"rejected":2,"over_budget":3,"inputs":{"private.js":"partial","a":"parsed","b":"unreadable","c":"failed"}}}`
 				}
 				if tc.status == "stopped" {
 					coverage = `{"files":[{"path":"main.js","status":"visited"}]}`
@@ -79,6 +79,9 @@ echo '` + raw + `'
 				}
 				if tc.status == "partial" && (!strings.Contains(diagnostics.String(), "1 incomplete file") || strings.Contains(diagnostics.String(), "main.js")) {
 					t.Fatalf("expected a count without paths: %q", diagnostics.String())
+				}
+				if tc.status == "partial" && (!strings.Contains(diagnostics.String(), "third-party inputs: 2 rejected, 3 over budget, 1 unreadable, 1 partially parsed, 1 failed") || strings.Contains(diagnostics.String(), "private.js")) {
+					t.Fatal("expected anonymous counts by cause")
 				}
 				var exit exitError
 				if err != nil && !asExit(err, &exit) || exit.code != tc.code {

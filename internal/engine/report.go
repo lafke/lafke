@@ -22,6 +22,11 @@ type Limits struct {
 type Analysis struct {
 	Discovered *uint64 `json:"discovered_files"`
 	Coverage   struct {
+		Libraries struct {
+			Inputs     map[string]string `json:"inputs"`
+			Rejected   uint64            `json:"rejected"`
+			OverBudget uint64            `json:"over_budget"`
+		} `json:"libraries"`
 		Files []struct {
 			Path   string
 			Status string
