@@ -1,6 +1,7 @@
 package audit_test
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/lafke/lafke/internal/audit"
@@ -67,5 +68,32 @@ func TestRunCleanArtifact(t *testing.T) {
 	report := audit.Run(artifact(func(*lockfile.Artifact) {}))
 	if len(report.Findings) != 0 {
 		t.Fatalf("expected no findings, got %+v", report.Findings)
+	}
+}
+
+func TestUncheckedSourceAndMissingIntegrity(t *testing.T) {
+	report := audit.Run(artifact(func(a *lockfile.Artifact) {
+		a.Subject.Ecosystem = "conan"
+		a.Evidence.Vulnerabilities.State = lockfile.VulnUnknown
+		a.Evidence.Malicious.State = lockfile.VulnUnknown
+		a.Digest = ""
+	}))
+	count := 0
+	for _, f := range report.Findings {
+		switch f.ID {
+		case "missing-digest":
+			if !strings.Contains(f.Detail, "integrity") {
+				t.Fatal("missing integrity consequence")
+			}
+			count++
+		case "vulnerability-unchecked", "malicious-unchecked":
+			if !strings.Contains(f.Detail, "unsupported") || strings.Contains(f.Remediation, "--offline") {
+				t.Fatal("misleading advice for unsupported source")
+			}
+			count++
+		}
+	}
+	if count != 3 {
+		t.Fatalf("got %d coverage diagnostics", count)
 	}
 }

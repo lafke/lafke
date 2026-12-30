@@ -426,7 +426,7 @@ func TestScanReportsOSVErrorOverEvidenceError(t *testing.T) {
 		Client:   rendezvousOSV{started: started, err: osvErr},
 		Evidence: signalEvidence{started: started, err: errors.New("evidence down")},
 	})
-	if !errors.Is(err, osvErr) {
+	if !errors.Is(err, osvErr) || !errors.Is(err, scanner.ErrOSV) {
 		t.Fatalf("err = %v, want %v", err, osvErr)
 	}
 }
@@ -476,7 +476,7 @@ func TestScanCancelsEvidenceOnOSVError(t *testing.T) {
 		Client:   rendezvousOSV{started: started, err: osvErr},
 		Evidence: canceledEvidence{started: started},
 	})
-	if !errors.Is(err, osvErr) {
+	if !errors.Is(err, osvErr) || !errors.Is(err, scanner.ErrOSV) {
 		t.Fatalf("err = %v, want %v", err, osvErr)
 	}
 }

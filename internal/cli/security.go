@@ -1,9 +1,11 @@
 package cli
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"os"
 	"path/filepath"
 	"time"
@@ -151,7 +153,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 					scanErr = errors.Join(scanErr, fmt.Errorf("dependency analysis incomplete: %s: %w", project, err))
 					found = append(found, finding.Finding{
 						ID: "security:dependencies-incomplete", Severity: finding.SeverityHigh,
-						Title: "Dependency analysis could not complete", Subject: project,
+						Title: "Dependency analysis could not complete", Subject: project, Detail: dependencyFailureDetail(err),
 						Remediation: "Fix the dependency lockfile or registry access and rerun security; see the command error for details.",
 					})
 				} else {
@@ -288,4 +290,25 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 	cmd.Flags().BoolVar(&scanHost, "host", false, "also scan this machine's installed software and settings (see lafke host)")
 	scopes.bind(cmd)
 	return cmd
+}
+
+// Keep raw transport errors out of machine-readable findings.
+func dependencyFailureDetail(err error) string {
+	if !errors.Is(err, scanner.ErrOSV) {
+		return ""
+	}
+	var dns *net.DNSError
+	var transport *net.OpError
+	switch {
+	case errors.Is(err, context.DeadlineExceeded):
+		return "The OSV query timed out. Vulnerability status is unknown."
+	case errors.Is(err, context.Canceled):
+		return "The OSV query was cancelled. Vulnerability status is unknown."
+	case errors.As(err, &dns):
+		return "DNS resolution failed during the OSV query. Vulnerability status is unknown."
+	case errors.As(err, &transport):
+		return "The network connection failed during the OSV query. Vulnerability status is unknown."
+	default:
+		return "The OSV query failed. Vulnerability status is unknown."
+	}
 }

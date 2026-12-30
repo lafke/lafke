@@ -370,3 +370,9 @@ their lockfiles without network requests. With network access enabled,
 `--recursive-dependencies` applies the selected network policy to each
 project, so more package names and versions may be queried. A failed project
 leaves other results available and causes exit 2, even with `--no-fail`.
+
+If an OSV query fails, the dependency check returns an operational error.
+The combined report distinguishes timeouts, cancellation, DNS and other
+network failures when the client supplies that information. It omits raw
+transport errors from finding details. A missing artifact digest limits
+integrity verification independently of advisory coverage.

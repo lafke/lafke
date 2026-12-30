@@ -21,6 +21,9 @@ import (
 	"github.com/lafke/lafke/pkg/policy"
 )
 
+// ErrOSV identifies failures to obtain vulnerability evidence.
+var ErrOSV = errors.New("OSV lookup failed")
+
 type Options struct {
 	Path         string
 	Offline      bool
@@ -136,7 +139,7 @@ func Scan(ctx context.Context, opts Options) (*Result, error) {
 			if errors.Is(err, context.Canceled) && evErr != nil && errors.Is(context.Cause(ctx), evErr) {
 				return nil, evErr
 			}
-			return nil, err
+			return nil, fmt.Errorf("%w: %w", ErrOSV, err)
 		}
 		if evErr != nil {
 			return nil, evErr

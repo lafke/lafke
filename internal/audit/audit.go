@@ -6,9 +6,11 @@ import (
 	"strings"
 	"time"
 
+	"github.com/lafke/lafke/internal/ecosystem"
 	"github.com/lafke/lafke/internal/exploit"
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/network"
+	"github.com/lafke/lafke/internal/osv"
 	"github.com/lafke/lafke/internal/scorecard"
 	"github.com/lafke/lafke/internal/typosquat"
 	"github.com/lafke/lafke/pkg/lockfile"
@@ -99,13 +101,18 @@ func artifact(art lockfile.Artifact, opts Options) []finding.Finding {
 		out = append(out, finding.Finding{ID: id, Severity: sev, Title: title, Detail: detail, Subject: subject, Remediation: fix})
 	}
 
+	detail, advice := "No OSV result is recorded.", "Check the network policy and refresh evidence when permitted."
+	if !osv.Queryable(ecosystem.Dependency{Ecosystem: art.Subject.Ecosystem, Registry: art.Source.Registry}) {
+		detail = "This ecosystem or registry is unsupported for OSV queries."
+		advice = "Review the package with a data source that covers its registry."
+	}
 	switch ev.Malicious.State {
 	case lockfile.VulnChecked:
 		for _, r := range ev.Malicious.Reports {
 			add("malicious-package:"+r.ID, finding.SeverityCritical, "Package is reported as malicious", r.ID, "Remove the dependency and rotate any secrets it could read.")
 		}
 	default:
-		add("malicious-unchecked", finding.SeverityInfo, "Malicious package reports were not checked", "", "Run without --offline to query OSV.")
+		add("malicious-unchecked", finding.SeverityInfo, "Malicious package reports were not checked", detail, advice)
 	}
 
 	switch ev.Vulnerabilities.State {
@@ -115,11 +122,11 @@ func artifact(art lockfile.Artifact, opts Options) []finding.Finding {
 			add("known-vulnerability:"+v.ID, sev, title, detail, upgradeAdvice(v))
 		}
 	default:
-		add("vulnerability-unchecked", finding.SeverityInfo, "Vulnerabilities were not checked", "", "Run without --offline to query OSV.")
+		add("vulnerability-unchecked", finding.SeverityInfo, "Vulnerabilities were not checked", detail, advice)
 	}
 
 	if art.Digest == "" {
-		add("missing-digest", finding.SeverityMedium, "Artifact has no digest", "", "Pin the artifact digest in the lockfile.")
+		add("missing-digest", finding.SeverityMedium, "Artifact has no digest", "Package integrity cannot be verified from this lockfile entry.", "Pin the artifact digest in the lockfile.")
 	}
 	if ev.Provenance == lockfile.EvidenceMissing {
 		add("missing-provenance", finding.SeverityLow, "No provenance attestation", "", "Prefer releases published with provenance.")
