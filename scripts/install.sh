@@ -35,6 +35,10 @@ arch=$(uname -m)
 case "$os" in
   Darwin) os=darwin ;;
   Linux) os=linux ;;
+  MINGW*|MSYS*|CYGWIN*)
+    echo "on Windows, run this in PowerShell: irm https://lafke.sh/install.ps1 | iex" >&2
+    exit 1
+    ;;
   *)
     echo "unsupported OS: $os" >&2
     exit 1

@@ -33,5 +33,7 @@ gh attestation verify lafke_darwin_arm64.tar.gz --repo lafke/lafke
 gh attestation verify ./lafke --repo lafke/lafke
 ```
 
-`scripts/install.sh` checks the published SHA-256 and verifies the GitHub attestation
-with `gh` before install. Without `gh` it stops, unless `--skip-attestation` is passed.
+`scripts/install.sh` and `scripts/install.ps1` check the published SHA-256 and verify the
+GitHub attestation with `gh` before install. Without `gh` they stop, unless attestation is
+explicitly skipped
+(`--skip-attestation`, `-SkipAttestation` or `SKIP_ATTESTATION=1`).
