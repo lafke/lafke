@@ -20,6 +20,7 @@ import (
 	"github.com/lafke/lafke/internal/progress"
 	"github.com/lafke/lafke/internal/runrecord"
 	"github.com/lafke/lafke/internal/scanner"
+	"github.com/lafke/lafke/internal/workspace"
 	pkgpolicy "github.com/lafke/lafke/pkg/policy"
 	"github.com/spf13/cobra"
 )
@@ -37,14 +38,16 @@ func newSecurityCommand(opts *options) *cobra.Command {
 	var recordPath, scopeID string
 	var orgFile, serviceID, orgDate string
 	var gitHistory, scanHost bool
+	var recursiveDependencies bool
 	var scopes cloudScopes
 	cmd := &cobra.Command{
 		Use:   "security [path]",
 		Short: "Audit dependencies, source code, secrets, and infrastructure together",
 		Long: `Run dependency auditing and offline source, secret, and infrastructure analysis
 in one severity-ranked report. The machine itself is scanned only with --host.
-Dependency checks use the supported lockfiles in
-the project directory; no lafke.lock is required or written. If none is found,
+By default, dependency checks use the supported lockfiles in
+the project directory. Use --recursive-dependencies to audit nested projects
+under the same network policy. No lafke.lock is required or written. If none is found,
 the report explicitly marks dependency analysis as unchecked. Use --import to
 include other scanners' SARIF results, or --target for opt-in live HTTP checks
 (requires allow-all network mode). Exceptions and --fail-on apply to the
@@ -110,29 +113,52 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 			}
 			found := append(analysis.Findings, external...)
 			var scanErr error
-			if len(ecosystem.Detect(path)) == 0 {
+			projects, discoverErr := workspace.Discover(path)
+			if discoverErr != nil {
+				scanErr = fmt.Errorf("dependency project discovery failed: %w", discoverErr)
+				found = append(found, finding.Finding{
+					ID: "security:dependencies-incomplete", Severity: finding.SeverityHigh,
+					Title:       "Could not enumerate dependency projects",
+					Remediation: "Check directory permissions and retry.",
+				})
+				if len(ecosystem.Detect(path)) != 0 {
+					projects = []string{"."}
+				}
+			}
+			if len(projects) == 0 && discoverErr == nil {
 				found = append(found, finding.Finding{
 					ID: "security:dependencies-unchecked", Severity: finding.SeverityInfo,
-					Title: "Dependencies were not checked", Detail: "No supported lockfile found in the project directory.",
-					Remediation: "Generate a supported package-manager lockfile, or run security in each dependency project directory.",
+					Title: "Dependencies were not checked", Detail: "No supported lockfile found in the project directories searched.",
+					Remediation: "Generate a supported package-manager lockfile or check dependencies separately.",
 				})
-			} else {
+			}
+			for _, project := range projects {
+				if project != "." && !recursiveDependencies {
+					found = append(found, finding.Finding{
+						ID: "security:dependencies-unchecked", Severity: finding.SeverityInfo,
+						Title: "Nested dependencies were not checked", Subject: project,
+						Detail:      "The default dependency check covers the project root only.",
+						Remediation: "Run security with --recursive-dependencies to include nested projects.",
+					})
+					continue
+				}
+				projectRoot := filepath.Join(path, filepath.FromSlash(project))
 				result, err := scanner.Scan(cmd.Context(), scanner.Options{Attestations: opts.attestations, SignerKey: opts.signerKey,
-					Path: path, Offline: opts.offline, Network: net, Policy: pol, Reachability: opts.reachability,
+					Path: projectRoot, Offline: opts.offline, Network: net, Policy: pol, Reachability: opts.reachability,
 				})
 				if err != nil {
 					// Preserve source findings when a registry or dependency parser fails.
-					scanErr = fmt.Errorf("dependency analysis incomplete: %w", err)
+					scanErr = errors.Join(scanErr, fmt.Errorf("dependency analysis incomplete: %s: %w", project, err))
 					found = append(found, finding.Finding{
 						ID: "security:dependencies-incomplete", Severity: finding.SeverityHigh,
-						Title:       "Dependency analysis could not complete",
+						Title: "Dependency analysis could not complete", Subject: project,
 						Remediation: "Fix the dependency lockfile or registry access and rerun security; see the command error for details.",
 					})
 				} else {
 					dependencies := audit.RunWith(result.Document, audit.Options{
 						MinReleaseAge: cooldown, InternalNames: pol.Rules.Health.InternalNames,
 					})
-					location := reportLocation(path, opts.lockPath)
+					location := reportLocation(projectRoot, opts.lockPath)
 					if abs, err := filepath.Abs(location); err == nil {
 						location = filepath.ToSlash(abs)
 					}
@@ -243,6 +269,7 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 		},
 	}
 	source.bind(cmd)
+	cmd.Flags().BoolVar(&recursiveDependencies, "recursive-dependencies", false, "also audit nested dependency projects using the same network policy")
 	cmd.Flags().StringVar(&failOn, "fail-on", "high", "exit 1 when an unaccepted finding meets this severity: critical, high, medium, low, or info")
 	cmd.Flags().StringArrayVar(&imports, "import", nil, "include a SARIF 2.1.0 report from another scanner (repeatable; - reads stdin)")
 	cmd.Flags().BoolVar(&assumeParams, "assume-params", false, "treat string parameters of otherwise uncalled Go functions as untrusted")

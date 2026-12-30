@@ -362,3 +362,11 @@ A tracked file can have unstaged edits, and staged content can differ from
 the working copy. The report keeps the rule severity and does not infer
 external exposure. Git status remains unknown when metadata is unavailable.
 The separate analysis output retains the original engine evidence.
+
+`security` discovers nested dependency projects locally using the same
+directory rules as `scan --recursive`. By default, nested projects appear as
+unchecked. Use `lafke security --offline --recursive-dependencies` to include
+their lockfiles without network requests. With network access enabled,
+`--recursive-dependencies` applies the selected network policy to each
+project, so more package names and versions may be queried. A failed project
+leaves other results available and causes exit 2, even with `--no-fail`.

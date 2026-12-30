@@ -169,3 +169,48 @@ func TestSecurityOutputFormatsAndValidation(t *testing.T) {
 		}
 	}
 }
+
+func TestSecurityNestedDependencyCoverage(t *testing.T) {
+	enginetest.Require(t)
+	isolateHome(t)
+	dir := t.TempDir()
+	for name, lock := range map[string]string{"ui": "pnpm-lock.yaml", "service": "composer.lock", "vendor/skip": "composer.lock"} {
+		sub := filepath.Join(dir, name)
+		if err := os.MkdirAll(sub, 0700); err != nil {
+			t.Fatal(err)
+		}
+		data := []byte(`{"packages":[{"name":"acme/demo","version":"1.0.0"}]}`)
+		if name == "ui" {
+			data = []byte("lockfileVersion: '9.0'\npackages:\n  demo@1.0.0: {}\n")
+		}
+		if err := os.WriteFile(filepath.Join(sub, lock), data, 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	report := securityReport(t, runCLI(t, "security", dir, "--offline", "--no-fail", "--format", "json"))
+	skipped := map[string]bool{}
+	for _, f := range report.Findings {
+		if f.ID == "security:dependencies-unchecked" {
+			skipped[f.Subject] = true
+		}
+	}
+	if len(skipped) != 2 || !skipped["ui"] || !skipped["service"] {
+		t.Fatalf("unchecked projects %v", skipped)
+	}
+	writeSecurityLock(t, dir, securityLock)
+	report = securityReport(t, runCLI(t, "security", dir, "--recursive-dependencies", "--offline", "--no-fail", "--format", "json"))
+	got := map[string]bool{}
+	for _, f := range report.Findings {
+		if f.ID == "vulnerability-unchecked" && f.Location != nil {
+			got[f.Location.File] = true
+		}
+	}
+	if len(got) != 3 || !got["lafke.lock"] || !got["ui/lafke.lock"] || !got["service/lafke.lock"] {
+		t.Fatalf("dependency coverage %v", got)
+	}
+	writeSecurityLock(t, dir, "{")
+	raw, err := execCLI(t, "", "security", dir, "--recursive-dependencies", "--offline", "--no-fail", "--format", "json")
+	if err == nil || !strings.Contains(string(raw), "dependencies-incomplete") || !strings.Contains(string(raw), "ui/lafke.lock") {
+		t.Fatal("partial scan lost findings or error")
+	}
+}
