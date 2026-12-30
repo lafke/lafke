@@ -62,6 +62,7 @@ func Staged(ctx context.Context, path string) (finding.Report, error) {
 	}
 	found := []finding.Finding{}
 	count := 0
+	var incomplete error
 	for _, entry := range bytes.Split(index, []byte{0}) {
 		meta, name, ok := strings.Cut(string(entry), "\t")
 		if !ok || !changed[name] {
@@ -83,8 +84,17 @@ func Staged(ctx context.Context, path string) (finding.Report, error) {
 			return finding.New("protect", found), e
 		}
 		n, e := strconv.Atoi(strings.TrimSpace(string(size)))
-		if e != nil || n > 512<<10 {
-			return finding.New("protect", found), fmt.Errorf("staged blob exceeds secret scan limit")
+		if e != nil || n < 0 {
+			return finding.New("protect", found), fmt.Errorf("invalid staged blob size")
+		}
+		if n > 512<<10 {
+			incomplete = fmt.Errorf("staged blob exceeds secret scan limit")
+			found = append(found, finding.Finding{
+				ID: "protect:secrets-unchecked", Severity: finding.SeverityInfo,
+				Title:   "Staged blob exceeds the 512 KiB scan limit",
+				Subject: fields[1] + ":" + name, Location: &finding.Location{File: name, Line: 1},
+			})
+			continue
 		}
 		body, e := git("cat-file", "blob", fields[1])
 		if e != nil {
@@ -95,17 +105,21 @@ func Staged(ctx context.Context, path string) (finding.Report, error) {
 			return finding.New("protect", found), fmt.Errorf("engine could not scan staged content")
 		}
 		for _, f := range results[0] {
-			if f.ID == "sast:secrets-unchecked" {
-				return finding.New("protect", found), fmt.Errorf("staged content was not fully scanned")
+			switch {
+			case f.ID == "sast:secrets-unchecked":
+				incomplete = fmt.Errorf("staged content was not fully scanned")
+			case strings.HasPrefix(f.ID, "sast:secrets/"):
+				f.Title = "Possible credential in staged content (CWE-798)"
+				f.Remediation = "Remove the credential from the index before committing. Rotate it if exposed."
+			default:
+				return finding.New("protect", found), fmt.Errorf("unexpected engine response during staged content analysis")
 			}
-			f.Title = "Possible credential in staged content (CWE-798)"
-			f.Remediation = "Remove the credential from the index before committing. Rotate it if exposed."
 			f.ID = "protect:" + strings.TrimPrefix(f.ID, "sast:")
 			f.Subject = fields[1] + ":" + name
 			found = append(found, f)
 		}
 	}
-	return finding.New("protect", found), nil
+	return finding.New("protect", found), incomplete
 }
 func Receive(ctx context.Context, path string, input io.Reader) (finding.Report, error) {
 	rawInput, readErr := io.ReadAll(io.LimitReader(input, 65537))

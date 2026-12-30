@@ -59,3 +59,46 @@ func TestIndexContentAndAuthenticatedException(t *testing.T) {
 		t.Fatal("truncated hook input accepted")
 	}
 }
+
+func TestStagedRetainsCoverageGapsAndOtherResults(t *testing.T) {
+	enginetest.Require(t)
+	dir := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if err := exec.Command("git", append([]string{"-C", dir}, args...)...).Run(); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("init", "-q", "--template="+t.TempDir())
+	for name, content := range map[string]string{
+		"a.txt":     strings.Repeat("x", 2001),
+		"large.txt": strings.Repeat("y", (512<<10)+1),
+		"b.txt":     "ghp_" + strings.Repeat("A", 36),
+	} {
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	git("add", "--", "a.txt", "b.txt", "large.txt")
+	report, err := protect.Staged(t.Context(), dir)
+	if err == nil {
+		t.Fatal("partial staged check must fail")
+	}
+	var gap, match, large bool
+	for _, f := range report.Findings {
+		if f.Location == nil {
+			continue
+		}
+		switch f.Location.File {
+		case "large.txt":
+			large = f.ID == "protect:secrets-unchecked" && strings.Contains(f.Title, "512")
+		case "a.txt":
+			gap = f.ID == "protect:secrets-unchecked" && strings.Contains(f.Detail, "2000")
+		case "b.txt":
+			match = strings.HasPrefix(f.ID, "protect:secrets/")
+		}
+	}
+	if !gap || !match || !large {
+		t.Fatalf("coverage gap retained: %t, other finding retained: %t, size gap: %t", gap, match, large)
+	}
+}
