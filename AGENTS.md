@@ -31,7 +31,7 @@ The engine is released on its own schedule: its source is private, so the public
   the logic behind the commands.
 - `pkg/lockfile`, `pkg/policy`, `pkg/exceptions`: public types and validation.
 - `schemas/`: JSON schemas, embedded and used to validate command output.
-- `docs/`, `examples/`, `action/` + `action.yml`, `scripts/install.sh`.
+- `docs/`, `examples/`, `action/` + `action.yml`, `scripts/install.sh`, `scripts/install.ps1`.
 - `go run ./scripts/package <goos> <goarch> <version>`: builds the CLI and writes
   `lafke_<os>_<arch>.tar.gz` (`.zip` on Windows). `.github/workflows/build.yml` runs it
   for every platform; `release.yml` runs it at a `v*` tag, attests provenance and publishes

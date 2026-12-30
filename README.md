@@ -54,18 +54,16 @@ The command exits with status 1 here because a finding is `high` or above. See
 
 ### Windows
 
-The install script does not support Windows. With `gh` signed in, run this in PowerShell:
+You need the [GitHub CLI](https://cli.github.com) (`gh`), signed in with `gh auth login`.
+amd64 and arm64 are supported. Run this in PowerShell:
 
 ```powershell
-gh release download --repo lafke/lafke --pattern lafke_windows_amd64.zip
-gh attestation verify lafke_windows_amd64.zip --repo lafke/lafke
-if ($LASTEXITCODE -eq 0) {
-  Expand-Archive lafke_windows_amd64.zip -DestinationPath lafke
-  .\lafke\lafke.exe engine install
-}
+irm https://lafke.sh/install.ps1 | iex
 ```
 
-Use `arm64` in the file name on Arm. Add the `lafke` folder to your `PATH`.
+This installs `lafke` and its source analysis engine into
+`%LOCALAPPDATA%\Programs\lafke`; set `$env:INSTALL_DIR` to choose another directory. If
+the installer says the directory is not on your `PATH`, run the command it prints.
 
 To install a specific version, verify the engine more strictly or manage engine versions,
 see [installation](https://lafke.dev/docs/installation) and
