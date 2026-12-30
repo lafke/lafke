@@ -322,7 +322,11 @@ func sarifLocationOf(file, subject string) (sarifLocation, bool) {
 
 // fingerprint is stable across runs so code scanning can track the same finding over time.
 func fingerprint(f Finding) string {
-	sum := sha256.Sum256([]byte(f.ID + "\x00" + f.Subject))
+	key := f.ID + "\x00" + f.Subject
+	if f.DependencyProject != "" {
+		key += "\x00" + f.DependencyProject
+	}
+	sum := sha256.Sum256([]byte(key))
 	return hex.EncodeToString(sum[:16])
 }
 

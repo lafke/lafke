@@ -167,6 +167,9 @@ combined report. Operational failures still exit 2, even with --no-fail.`,
 					// Source findings keep their own locations; dependency findings anchor
 					// to the lockfile without assigning that location to the whole report.
 					for _, f := range dependencies.Findings {
+						if project != "." {
+							f.DependencyProject = project
+						}
 						f.Location = &finding.Location{File: location, Line: 1}
 						found = append(found, f)
 					}

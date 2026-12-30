@@ -370,6 +370,10 @@ their lockfiles without network requests. With network access enabled,
 `--recursive-dependencies` applies the selected network policy to each
 project, so more package names and versions may be queried. A failed project
 leaves other results available and causes exit 2, even with `--no-fail`.
+Projects sharing a workspace lockfile use that lockfile once. Separate
+lockfiles are audited independently even when they list the same package.
+SARIF fingerprints for nested dependency findings include the relative
+project directory. Package subjects and root fingerprints stay unchanged.
 
 If an OSV query fails, the dependency check returns an operational error.
 The combined report distinguishes timeouts, cancellation, DNS and other

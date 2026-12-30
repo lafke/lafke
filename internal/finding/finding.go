@@ -40,6 +40,10 @@ type Finding struct {
 	Subject     string   `json:"subject,omitempty"`
 	Remediation string   `json:"remediation,omitempty"`
 
+	// DependencyProject scopes SARIF fingerprints for nested dependency
+	// audits. Keep the package subject unchanged for exception matching.
+	DependencyProject string `json:"-"`
+
 	// Location and Trace are set by source-code findings: where the issue is, and for
 	// dataflow findings the steps from the untrusted source to the dangerous sink.
 	Location *Location `json:"location,omitempty"`
