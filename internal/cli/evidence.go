@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -25,12 +24,12 @@ func newEvidenceCommand(opts *options) *cobra.Command {
 		if e != nil {
 			return opErr(fmt.Errorf("invalid public key"))
 		}
-		if e = control.VerifyAudit(v, ed25519.PublicKey(public)); e != nil {
+		if e = control.VerifyAudit(v, public); e != nil {
 			return opErr(e)
 		}
 		fmt.Fprintln(c.OutOrStdout(), "audit chain verified; compare sequence with independently retained checkpoints to detect truncation")
 		return nil
 	}}
-	c.Flags().StringVar(&key, "public-key", "", "independently trusted base64 Ed25519 public key")
+	c.Flags().StringVar(&key, "public-key", "", "independently trusted base64 mldsa87-p384 or Ed25519 public key")
 	return c
 }

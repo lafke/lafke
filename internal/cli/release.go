@@ -1,13 +1,13 @@
 package cli
 
 import (
-	"crypto/ed25519"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/inventory"
 	"github.com/lafke/lafke/internal/release"
+	"github.com/lafke/lafke/internal/signing"
 	"github.com/spf13/cobra"
 	"os"
 )
@@ -34,7 +34,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 			}
 		}
 		key, e := base64.StdEncoding.DecodeString(public)
-		if a[0] != "sign" && (e != nil || len(key) != 32) {
+		if a[0] != "sign" && (e != nil || !signing.ValidSize(key)) {
 			return opErr(fmt.Errorf("trusted public key required"))
 		}
 		var result any
@@ -57,7 +57,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 			if e = read(a[1], &envelope); e != nil {
 				return opErr(e)
 			}
-			statement, e := release.Verify(envelope, bom, ed25519.PublicKey(key))
+			statement, e := release.Verify(envelope, bom, key)
 			if e != nil {
 				return opErr(e)
 			}
@@ -65,7 +65,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 				if catalogFile == "" {
 					return opErr(fmt.Errorf("catalog required"))
 				}
-				if e = release.Register(catalogFile, release.Shipment{Customer: customer, Attestation: envelope, SBOM: bom}, ed25519.PublicKey(key)); e != nil {
+				if e = release.Register(catalogFile, release.Shipment{Customer: customer, Attestation: envelope, SBOM: bom}, key); e != nil {
 					return opErr(e)
 				}
 			}
@@ -80,7 +80,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 				if e = read(advisories, &aa); e != nil {
 					return opErr(e)
 				}
-				result, e = release.Impacts(catalog, aa, ed25519.PublicKey(key))
+				result, e = release.Impacts(catalog, aa, key)
 				if e != nil {
 					return opErr(e)
 				}
@@ -89,7 +89,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 				if e = read(inventoryFile, &r); e != nil {
 					return opErr(e)
 				}
-				graph, report, e := release.Link(catalog, r, ed25519.PublicKey(key))
+				graph, report, e := release.Link(catalog, r, key)
 				if e != nil {
 					return opErr(e)
 				}
@@ -111,7 +111,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 		return opErr(json.NewEncoder(c.OutOrStdout()).Encode(result))
 	}}
 	c.Flags().StringVar(&bomFile, "sbom", "", "exact CycloneDX/SPDX JSON bytes")
-	c.Flags().StringVar(&seedEnv, "seed-env", "LAFKE_RELEASE_SEED", "base64 Ed25519 signing seed environment variable")
+	c.Flags().StringVar(&seedEnv, "seed-env", "LAFKE_RELEASE_SEED", "base64 mldsa87-p384 key or legacy Ed25519 seed environment variable")
 	c.Flags().StringVar(&public, "public-key", "", "independently trusted base64 public key")
 	c.Flags().StringVar(&catalogFile, "catalog", "", "private delivery catalog to update")
 	c.Flags().StringVar(&customer, "customer", "", "local customer identifier")

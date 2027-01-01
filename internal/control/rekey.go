@@ -3,7 +3,6 @@ package control
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	"fmt"
 )
 
@@ -16,10 +15,10 @@ func (s *Store) Rekey(key []byte) error {
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.signer) != ed25519.PrivateKeySize {
+	if s.signer == nil {
 		return fmt.Errorf("audit signer required for key rotation")
 	}
-	public := s.signer.Public().(ed25519.PublicKey)
+	public := s.signer.Public()
 	for _, t := range s.state.Tenants {
 		if e := verifyState(t, public); e != nil {
 			return e

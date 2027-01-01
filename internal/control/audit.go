@@ -1,13 +1,13 @@
 package control
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"github.com/lafke/lafke/internal/identity"
+	"github.com/lafke/lafke/internal/signing"
 	"net/http"
 	"strings"
 	"time"
@@ -44,12 +44,12 @@ func digest(v any) string {
 	return hex.EncodeToString(d[:])
 }
 func (s *Store) SetSigner(seed []byte) error {
-	if len(seed) != 32 {
-		return fmt.Errorf("audit signing seed must be 32 bytes")
-	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	key := ed25519.NewKeyFromSeed(seed)
+	key, err := signing.Parse(seed)
+	if err != nil {
+		return err
+	}
 	changed := false
 	for _, t := range s.state.Tenants {
 		if len(t.Audit) == 0 {
@@ -60,10 +60,14 @@ func (s *Store) SetSigner(seed []byte) error {
 			copy.Audit = nil
 			event := AuditEvent{Sequence: 1, Actor: "operator:bootstrap", Action: "tenant.initialize", Time: UTC(), StateDigest: digest(copy)}
 			raw, _ := json.Marshal(event)
-			event.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))
+			sig, err := key.Sign(raw)
+			if err != nil {
+				return err
+			}
+			event.Signature = base64.StdEncoding.EncodeToString(sig)
 			t.Audit = []AuditEvent{event}
 			changed = true
-		} else if e := verifyState(t, key.Public().(ed25519.PublicKey)); e != nil {
+		} else if e := verifyState(t, key.Public()); e != nil {
 			return e
 		}
 	}
@@ -77,7 +81,7 @@ func (s *Store) SetSigner(seed []byte) error {
 	s.signer = key
 	return nil
 }
-func verifyState(t *Tenant, key ed25519.PublicKey) error {
+func verifyState(t *Tenant, key []byte) error {
 	if len(t.Audit) == 0 {
 		return fmt.Errorf("signed state checkpoint required")
 	}
@@ -91,8 +95,8 @@ func verifyState(t *Tenant, key ed25519.PublicKey) error {
 	}
 	return nil
 }
-func VerifyAudit(v AuditExport, pinned ed25519.PublicKey) error {
-	if v.Version != 1 || len(pinned) != 32 || v.PublicKey != base64.StdEncoding.EncodeToString(pinned) {
+func VerifyAudit(v AuditExport, pinned []byte) error {
+	if v.Version != 1 || !signing.ValidSize(pinned) || len(v.Events) == 0 || v.PublicKey != base64.StdEncoding.EncodeToString(pinned) {
 		return fmt.Errorf("audit trust anchor mismatch")
 	}
 	prev := ""
@@ -101,7 +105,7 @@ func VerifyAudit(v AuditExport, pinned ed25519.PublicKey) error {
 		unsigned := event
 		unsigned.Signature = ""
 		raw, _ := json.Marshal(unsigned)
-		if e != nil || event.Sequence != i+1 || event.Previous != prev || !ed25519.Verify(pinned, raw, sig) {
+		if e != nil || event.Sequence != i+1 || event.Previous != prev || !signing.Verify(pinned, raw, sig) {
 			return fmt.Errorf("audit chain verification failed")
 		}
 		prev = digest(event)
@@ -110,7 +114,7 @@ func VerifyAudit(v AuditExport, pinned ed25519.PublicKey) error {
 }
 func (s *Store) UpdateAs(p identity.Principal, action string, fn func(*State) error) error {
 	return s.updateTenant(p.Tenant, func(st *State) error {
-		if len(s.signer) != ed25519.PrivateKeySize {
+		if s.signer == nil {
 			return fmt.Errorf("audit signer unavailable")
 		}
 		before := digest(st.Tenants[p.Tenant])
@@ -131,7 +135,11 @@ func (s *Store) UpdateAs(p identity.Principal, action string, fn func(*State) er
 			event.Previous = digest(t.Audit[len(t.Audit)-1])
 		}
 		raw, _ := json.Marshal(event)
-		event.Signature = base64.StdEncoding.EncodeToString(ed25519.Sign(s.signer, raw))
+		sig, err := s.signer.Sign(raw)
+		if err != nil {
+			return err
+		}
+		event.Signature = base64.StdEncoding.EncodeToString(sig)
 		t.Audit = append(t.Audit, event)
 		return nil
 	})
@@ -144,8 +152,8 @@ func (s *Server) auditAPI(w http.ResponseWriter, r *http.Request, p identity.Pri
 		}
 		s.Store.mu.Lock()
 		var public string
-		if len(s.Store.signer) > 0 {
-			public = base64.StdEncoding.EncodeToString(s.Store.signer.Public().(ed25519.PublicKey))
+		if s.Store.signer != nil {
+			public = base64.StdEncoding.EncodeToString(s.Store.signer.Public())
 		}
 		s.Store.mu.Unlock()
 		reply(w, 200, AuditExport{1, public, s.Store.Tenant(p.Tenant).Audit})

@@ -2,11 +2,11 @@ package evidence
 
 import (
 	"bytes"
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
+	"github.com/lafke/lafke/internal/signing"
 	"io"
 	"net/url"
 	"os"
@@ -32,9 +32,9 @@ type PinnedStatement struct {
 }
 
 // ReadPinned authenticates caller-supplied SLSA statements with an independent
-// Ed25519 pin. A signed claim is not an independent guarantee about the builder.
-func ReadPinned(r io.Reader, key ed25519.PublicKey) ([]PinnedStatement, error) {
-	if len(key) != ed25519.PublicKeySize {
+// mldsa87-p384 or Ed25519 pin. A signed claim is not an independent guarantee about the builder.
+func ReadPinned(r io.Reader, key []byte) ([]PinnedStatement, error) {
+	if !signing.ValidSize(key) {
 		return nil, fmt.Errorf("invalid pinned package signer")
 	}
 	raw, e := io.ReadAll(io.LimitReader(r, 8<<20+1))
@@ -64,7 +64,7 @@ func ReadPinned(r io.Reader, key ed25519.PublicKey) ([]PinnedStatement, error) {
 		verified := false
 		for _, signature := range env.Signatures {
 			sig, e := base64.StdEncoding.DecodeString(signature.Signature)
-			if e == nil && ed25519.Verify(key, pae, sig) {
+			if e == nil && signing.Verify(key, pae, sig) {
 				verified = true
 				break
 			}
@@ -158,7 +158,7 @@ func LoadPinned(file, keyFile string, deps []ecosystem.Dependency) (map[string]R
 		return nil, "", fmt.Errorf("invalid package signer key file")
 	}
 	key, e := base64.StdEncoding.DecodeString(strings.TrimSpace(string(raw)))
-	if e != nil || len(key) != 32 {
+	if e != nil || !signing.ValidSize(key) {
 		return nil, "", fmt.Errorf("invalid package signer public key")
 	}
 	f, e := os.Open(file)
@@ -166,7 +166,7 @@ func LoadPinned(file, keyFile string, deps []ecosystem.Dependency) (map[string]R
 		return nil, "", fmt.Errorf("cannot read package attestations")
 	}
 	defer f.Close()
-	statements, e := ReadPinned(f, ed25519.PublicKey(key))
+	statements, e := ReadPinned(f, key)
 	if e != nil {
 		return nil, "", e
 	}

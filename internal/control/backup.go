@@ -1,7 +1,6 @@
 package control
 
 import (
-	"crypto/ed25519"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -13,10 +12,13 @@ import (
 func (s *Store) Backup(path string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if len(s.signer) == 0 {
+	return s.backup(path)
+}
+func (s *Store) backup(path string) error {
+	if s.signer == nil {
 		return fmt.Errorf("audit signer required")
 	}
-	public := s.signer.Public().(ed25519.PublicKey)
+	public := s.signer.Public()
 	for _, t := range s.state.Tenants {
 		if e := verifyState(t, public); e != nil {
 			return e

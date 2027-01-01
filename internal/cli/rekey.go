@@ -15,7 +15,7 @@ func newRekeyCommand(opts *options) *cobra.Command {
 		if e != nil {
 			return opErr(e)
 		}
-		seed, e := serviceSecret(seedEnv, seedFile)
+		seed, e := readServiceKey(seedEnv, seedFile, true)
 		if e != nil {
 			return opErr(e)
 		}

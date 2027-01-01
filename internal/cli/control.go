@@ -10,14 +10,18 @@ import (
 func newControlCommand(opts *options) *cobra.Command {
 	var dir, keyEnv, seedEnv, keyFile, seedFile string
 	var restore, database, migrate bool
+	var rotate string
 	c := &cobra.Command{Use: "control BACKUP.enc", Short: "Back up or restore authenticated encrypted control-plane state while stopped", Args: cobra.ExactArgs(1), RunE: func(c *cobra.Command, a []string) error {
 		key, e := serviceSecret(keyEnv, keyFile)
 		if e != nil || len(key) != 32 {
 			return opErr(fmt.Errorf("invalid encryption key"))
 		}
-		seed, e := serviceSecret(seedEnv, seedFile)
-		if e != nil || len(seed) != 32 {
+		seed, e := readServiceKey(seedEnv, seedFile, true)
+		if e != nil {
 			return opErr(fmt.Errorf("invalid audit signing seed"))
+		}
+		if rotate != "" && (migrate || restore || database) {
+			return opErr(fmt.Errorf("audit rotation requires a backup operation"))
 		}
 		if migrate && (restore || database) {
 			return opErr(fmt.Errorf("migration cannot be combined with restore or database restore"))
@@ -47,12 +51,20 @@ func newControlCommand(opts *options) *cobra.Command {
 		if e = s.SetSigner(seed); e != nil {
 			return opErr(e)
 		}
+		if rotate != "" {
+			next, err := readServiceKey("", rotate, true)
+			if err != nil {
+				return opErr(err)
+			}
+			return opErr(s.RotateAudit(a[0], next))
+		}
 		if e = s.Backup(a[0]); e != nil {
 			return opErr(e)
 		}
 		fmt.Fprintln(c.OutOrStdout(), "encrypted backup authenticated and written")
 		return nil
 	}}
+	c.Flags().StringVar(&rotate, "rotate-audit-key-file", "", "archive the old audit chain and start a new one with this mldsa87-p384 private key")
 	c.Flags().StringVar(&keyFile, "key-file", "", "mounted base64 state key; overrides key environment")
 	c.Flags().StringVar(&seedFile, "audit-key-file", "", "mounted base64 signing seed; overrides seed environment")
 	c.Flags().StringVar(&dir, "state-dir", ".lafke/control", "stopped control-plane state directory")

@@ -217,10 +217,47 @@ cryptographic artifact authentication: signatures and provenance remain unknown.
 
 ### Pinned local package attestations
 
-An explicit DSSE manifest and independent Ed25519 public-key pin can authenticate
+An explicit DSSE manifest and independent mldsa87-p384 or Ed25519 public-key pin can authenticate
 SLSA claims for any dependency ecosystem, including offline/private packages.
 Both the exact artifact identity and strong digest must match. The public-key
 fingerprint participates in the policy digest, making signer changes visible in
 trust drift without recording machine-specific paths. A verified claim authenticates
 the pinned signer's statement; it is not independent builder assurance or proof
 of transparency inclusion. Other evidence remains unknown unless collected.
+
+### Offline signing keys
+
+Use separate key pairs for release statements, audit chains and local package
+attestations. From a CLI source checkout with Go 1.27.5, generate each pair in
+a new private directory outside the checkout.
+
+```sh
+umask 077
+go run ./scripts/signing-key "$HOME/lafke-release-next"
+go run ./scripts/signing-key "$HOME/lafke-audit-next"
+```
+
+Import each base64 `private` file into the corresponding secret store.
+Provision the release key through `LAFKE_RELEASE_SEED` and mount the audit
+key with `--audit-key-file`. Distribute each `public` file independently.
+Pass the base64 value to `release --public-key` or `evidence --public-key`.
+For package DSSE, pass the public file path to `--package-signer-key`.
+
+The verifier selects exactly one scheme from the trusted pin. A 32-byte pin
+verifies Ed25519 only. A 2,689-byte pin requires ML-DSA-87 and ECDSA P-384
+over the same composite input. The payload, embedded key and signature length
+cannot select a different verifier. For DSSE each candidate signature must
+contain both parts. The signed bytes are the DSSE pre-authentication encoding,
+release payload or unsigned audit event, respectively.
+
+The composite uses [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and
+[RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) algorithm
+1.3.6.1.5.5.7.6.49 with an empty application context. Public keys and signatures
+use RFC 10073 section 4 encodings. The local private file stores a 32-byte seed
+and a 48-byte raw scalar, without ASN.1 wrapping. Legacy 32-byte signing seeds
+remain usable for existing deployments. Never truncate or reuse a hybrid key.
+
+Deploy compatible readers first. Start a separate delivery catalog for each
+new pin, retain historical catalogs with their own pins, and verify old
+evidence separately. For audit rotation follow the [recovery procedure](enterprise.md).
+Re-pin package signers through policy review and inspect the resulting trust drift.

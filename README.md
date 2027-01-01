@@ -289,6 +289,13 @@ lockfile or `lafke.lock` is staged, and look packages up online unless you add
 On other CI systems, install Lafke and run the command you need; the exit status is the
 result.
 
+## Offline signatures
+
+Release statements, audit chains and pinned package attestations support
+`mldsa87-p384`. Both signatures must verify. Existing Ed25519 pins select
+legacy verification only. See [key generation and migration](docs/trust-model.md#offline-signing-keys).
+GitHub provenance verification for downloads remains unchanged.
+
 ## Privacy and limitations
 
 Source analysis does not upload your code. That does not mean every command stays

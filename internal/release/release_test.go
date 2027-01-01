@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"github.com/lafke/lafke/internal/inventory"
 	"github.com/lafke/lafke/internal/release"
+	"github.com/lafke/lafke/internal/signing"
 	"os"
 	"path/filepath"
 	"strings"
@@ -57,5 +58,29 @@ func TestSignedDeliveriesImpactAndDrift(t *testing.T) {
 	env.Signature = "forged"
 	if _, e = release.Verify(env, bom, key); e == nil {
 		t.Fatal("forged signer")
+	}
+}
+
+func TestHybridRelease(t *testing.T) {
+	secret, pin, err := signing.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	bom := []byte(`{"bomFormat":"CycloneDX","components":[{"name":"lib","version":"1.0.0","purl":"pkg:npm/lib@1.0.0"}]}`)
+	s := release.Statement{Product: "api", Release: "1.0", Artifact: "sha256:" + strings.Repeat("a", 64), Repository: "repo:.", Revision: strings.Repeat("b", 40)}
+	env, err := release.Sign(s, bom, secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = release.Verify(env, bom, pin); err != nil {
+		t.Fatal(err)
+	}
+	old, err := release.Sign(s, bom, make([]byte, 32))
+	if err != nil {
+		t.Fatal(err)
+	}
+	env.Signature = old.Signature
+	if _, err = release.Verify(env, bom, pin); err == nil {
+		t.Fatal("accepted legacy signature")
 	}
 }

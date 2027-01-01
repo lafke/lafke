@@ -4,7 +4,6 @@ package control
 import (
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/ed25519"
 	"crypto/rand"
 	"encoding/hex"
 	"encoding/json"
@@ -12,6 +11,7 @@ import (
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/identity"
 	"github.com/lafke/lafke/internal/lifecycle"
+	"github.com/lafke/lafke/internal/signing"
 	bolt "go.etcd.io/bbolt"
 	"os"
 	"path/filepath"
@@ -59,7 +59,7 @@ type State struct {
 type Store struct {
 	newState bool
 	db       *bolt.DB
-	signer   ed25519.PrivateKey
+	signer   *signing.Key
 	mu       sync.Mutex
 	dir      string
 	aead     cipher.AEAD

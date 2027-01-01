@@ -11,6 +11,7 @@ import (
 
 	"github.com/lafke/lafke/internal/ecosystem"
 	"github.com/lafke/lafke/internal/evidence"
+	"github.com/lafke/lafke/internal/signing"
 	"github.com/lafke/lafke/pkg/lockfile"
 )
 
@@ -59,5 +60,43 @@ func TestPinnedPackageStatementsAcrossEcosystems(t *testing.T) {
 				t.Fatal("different package accepted", e)
 			}
 		})
+	}
+}
+
+func TestHybridDSSE(t *testing.T) {
+	raw, _ := signedPackageManifest(t, "pkg:npm/example@1", "sha256:"+strings.Repeat("a", 64))
+	var doc struct {
+		Attestations []struct {
+			Payload    string
+			Signatures []struct{ Sig string }
+		}
+	}
+	if err := json.Unmarshal(raw, &doc); err != nil {
+		t.Fatal(err)
+	}
+	a := doc.Attestations[0]
+	payload, err := base64.StdEncoding.DecodeString(a.Payload)
+	if err != nil {
+		t.Fatal(err)
+	}
+	secret, pin, err := signing.Generate()
+	if err != nil {
+		t.Fatal(err)
+	}
+	k, err := signing.Parse(secret)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pt := "application/vnd.in-toto+json"
+	sig, err := k.Sign([]byte(fmt.Sprintf("DSSEv1 %d %s %d %s", len(pt), pt, len(payload), payload)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err = evidence.ReadPinned(bytes.NewReader(raw), pin); err == nil {
+		t.Fatal("accepted legacy DSSE")
+	}
+	raw = bytes.Replace(raw, []byte(a.Signatures[0].Sig), []byte(base64.StdEncoding.EncodeToString(sig)), 1)
+	if _, err = evidence.ReadPinned(bytes.NewReader(raw), pin); err != nil {
+		t.Fatal(err)
 	}
 }

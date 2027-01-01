@@ -2,7 +2,6 @@
 package release
 
 import (
-	"crypto/ed25519"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -11,6 +10,7 @@ import (
 	"github.com/lafke/lafke/internal/finding"
 	"github.com/lafke/lafke/internal/inventory"
 	"github.com/lafke/lafke/internal/sbom"
+	"github.com/lafke/lafke/internal/signing"
 	"os"
 	"path/filepath"
 	"slices"
@@ -69,9 +69,6 @@ func (s Statement) Validate() error {
 	return nil
 }
 func Sign(s Statement, bom []byte, seed []byte) (Envelope, error) {
-	if len(seed) != 32 {
-		return Envelope{}, fmt.Errorf("Ed25519 signing seed required")
-	}
 	if _, e := sbom.Parse(bom); e != nil {
 		return Envelope{}, e
 	}
@@ -82,17 +79,24 @@ func Sign(s Statement, bom []byte, seed []byte) (Envelope, error) {
 		return Envelope{}, e
 	}
 	raw, _ := json.Marshal(s)
-	key := ed25519.NewKeyFromSeed(seed)
-	return Envelope{base64.StdEncoding.EncodeToString(raw), base64.StdEncoding.EncodeToString(key.Public().(ed25519.PublicKey)), base64.StdEncoding.EncodeToString(ed25519.Sign(key, raw))}, nil
+	key, err := signing.Parse(seed)
+	if err != nil {
+		return Envelope{}, err
+	}
+	sig, err := key.Sign(raw)
+	if err != nil {
+		return Envelope{}, err
+	}
+	return Envelope{base64.StdEncoding.EncodeToString(raw), base64.StdEncoding.EncodeToString(key.Public()), base64.StdEncoding.EncodeToString(sig)}, nil
 }
-func Verify(e Envelope, bom []byte, key ed25519.PublicKey) (Statement, error) {
+func Verify(e Envelope, bom []byte, key []byte) (Statement, error) {
 	var s Statement
-	if len(key) != 32 || e.PublicKey != base64.StdEncoding.EncodeToString(key) {
+	if !signing.ValidSize(key) || e.PublicKey != base64.StdEncoding.EncodeToString(key) {
 		return s, fmt.Errorf("untrusted release signer")
 	}
 	raw, err := base64.StdEncoding.DecodeString(e.Payload)
 	sig, se := base64.StdEncoding.DecodeString(e.Signature)
-	if err != nil || se != nil || !ed25519.Verify(key, raw, sig) || json.Unmarshal(raw, &s) != nil {
+	if err != nil || se != nil || !signing.Verify(key, raw, sig) || json.Unmarshal(raw, &s) != nil {
 		return s, fmt.Errorf("invalid release attestation")
 	}
 	if err = s.Validate(); err != nil {
@@ -106,7 +110,7 @@ func Verify(e Envelope, bom []byte, key ed25519.PublicKey) (Statement, error) {
 	}
 	return s, nil
 }
-func Register(path string, shipment Shipment, key ed25519.PublicKey) error {
+func Register(path string, shipment Shipment, key []byte) error {
 	statement, e := Verify(shipment.Attestation, shipment.SBOM, key)
 	if e != nil {
 		return e
@@ -172,7 +176,7 @@ func Register(path string, shipment Shipment, key ed25519.PublicKey) error {
 	}
 	return os.Rename(f.Name(), path)
 }
-func Impacts(c Catalog, advisories []Advisory, key ed25519.PublicKey) (ImpactReport, error) {
+func Impacts(c Catalog, advisories []Advisory, key []byte) (ImpactReport, error) {
 	out := ImpactReport{1, []Impact{}, []string{}}
 	if c.Version != 1 {
 		return out, fmt.Errorf("invalid catalog")
@@ -210,7 +214,7 @@ func Impacts(c Catalog, advisories []Advisory, key ed25519.PublicKey) (ImpactRep
 	out.Unknown = slices.Compact(out.Unknown)
 	return out, nil
 }
-func Link(c Catalog, r inventory.Report, key ed25519.PublicKey) (inventory.Report, finding.Report, error) {
+func Link(c Catalog, r inventory.Report, key []byte) (inventory.Report, finding.Report, error) {
 	known := map[string]bool{}
 	found := []finding.Finding{}
 	original := slices.Clone(r.Nodes)

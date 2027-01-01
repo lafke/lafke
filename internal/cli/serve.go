@@ -51,7 +51,7 @@ func newServeCommand(opts *options) *cobra.Command {
 			return opErr(e)
 		}
 		defer store.Close()
-		seed, err := serviceSecret(auditEnv, auditFile)
+		seed, err := readServiceKey(auditEnv, auditFile, true)
 		if err != nil {
 			return opErr(fmt.Errorf("invalid audit seed"))
 		}
@@ -137,7 +137,7 @@ func newServeCommand(opts *options) *cobra.Command {
 	c.Flags().StringVar(&auditFile, "audit-key-file", "", "mounted base64 signing seed; overrides --audit-key-env")
 	c.Flags().StringVar(&ssoFile, "sso", "", "operator-pinned OIDC browser login configuration JSON")
 	c.Flags().StringVar(&connectors, "connectors", "", "operator-owned connector configuration JSON")
-	c.Flags().StringVar(&auditEnv, "audit-key-env", "LAFKE_AUDIT_SEED", "base64 Ed25519 32-byte seed from a separate secret")
+	c.Flags().StringVar(&auditEnv, "audit-key-env", "LAFKE_AUDIT_SEED", "base64 mldsa87-p384 key or legacy Ed25519 seed from a separate secret")
 	c.Flags().StringVar(&listen, "listen", "127.0.0.1:8443", "listen address")
 	c.Flags().StringVar(&dir, "state-dir", ".lafke/control", "private encrypted state directory")
 	c.Flags().StringVar(&keyEnv, "key-env", "LAFKE_STATE_KEY", "base64 32-byte encryption key environment variable")

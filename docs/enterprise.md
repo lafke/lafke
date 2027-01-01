@@ -80,10 +80,25 @@ Encryption keys can be rotated with `control-rekey` while service and workers
 are stopped, using mounted current/new keys and the existing audit seed. Update
 the service credential before restart. Rotation atomically rewrites authenticated
 state in either backend and preserves audit signatures. Historical backups still
-need their original encryption keys. Signing-key rotation and a multi-key
-historical trust registry are not implemented. Keep the
-existing keys available for historical restore; provision a reviewed migration
-before retiring them. No software command can recover a lost encryption key.
+need their original encryption keys.
+
+For signing-key rotation, compare independent checkpoints and stop all writers.
+Generate a fresh [audit key](trust-model.md#offline-signing-keys). Use a new
+backup path and keep the existing state encryption key configured.
+
+```sh
+lafke control previous.enc --audit-key-file /run/secrets/current \
+  --rotate-audit-key-file /run/secrets/next
+```
+
+This authenticates and archives the old state before starting each tenant at
+sequence 1. The first signed action includes the SHA-256 digest of the previous
+AuditExport serialized by Go json.Marshal. Preserve the archive, previous keys
+and final checkpoints. Verify the new export with the new independent pin,
+record its checkpoint and update the service mount before resuming writes.
+History spans separate exports. Restore each with its original keys in isolation.
+A failed rotation can leave a backup file. Check which key authenticates the
+state before retrying with a fresh path.
 
 ## Incident handling and security review
 
