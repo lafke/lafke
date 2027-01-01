@@ -111,7 +111,7 @@ func newReleaseCommand(opts *options) *cobra.Command {
 		return opErr(json.NewEncoder(c.OutOrStdout()).Encode(result))
 	}}
 	c.Flags().StringVar(&bomFile, "sbom", "", "exact CycloneDX/SPDX JSON bytes")
-	c.Flags().StringVar(&seedEnv, "seed-env", "LAFKE_RELEASE_SEED", "base64 mldsa87-p384 key or legacy Ed25519 seed environment variable")
+	c.Flags().StringVar(&seedEnv, "seed-env", "LAFKE_RELEASE_SEED", "base64 mldsa87-p521 key or legacy Ed25519 seed environment variable")
 	c.Flags().StringVar(&public, "public-key", "", "independently trusted base64 public key")
 	c.Flags().StringVar(&catalogFile, "catalog", "", "private delivery catalog to update")
 	c.Flags().StringVar(&customer, "customer", "", "local customer identifier")

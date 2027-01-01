@@ -1,4 +1,4 @@
-// Command signing-key generates an offline mldsa87-p384 key pair.
+// Command signing-key generates an offline mldsa87-p521 key pair.
 package main
 
 import (

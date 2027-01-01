@@ -8,7 +8,7 @@ import (
 )
 
 func TestRFC10073(t *testing.T) {
-	// RFC 10073, id-MLDSA87-ECDSA-P384-SHA512, pk and s only.
+	// RFC 10073, id-MLDSA87-ECDSA-P521-SHA512, pk and s only.
 	data, err := os.ReadFile("testdata/rfc10073.txt")
 	if err != nil {
 		t.Fatal(err)
@@ -67,7 +67,7 @@ func TestBothRequired(t *testing.T) {
 	}
 }
 func BenchmarkVerify(b *testing.B) {
-	for _, size := range []int{32, 80} {
+	for _, size := range []int{32, 98} {
 		secret, _, err := Generate()
 		if err != nil {
 			b.Fatal(err)
@@ -81,12 +81,21 @@ func BenchmarkVerify(b *testing.B) {
 		if err != nil {
 			b.Fatal(err)
 		}
-		b.Run(map[int]string{32: "legacy", 80: "hybrid"}[size], func(b *testing.B) {
+		b.Run(map[int]string{32: "legacy", 98: "hybrid"}[size], func(b *testing.B) {
 			for b.Loop() {
 				if !Verify(k.Public(), msg, sig) {
 					b.Fatal("verification failed")
 				}
 			}
 		})
+	}
+}
+
+func TestRetiredHybridSizes(t *testing.T) {
+	if ValidSize(make([]byte, 2689)) {
+		t.Fatal("accepted retired public key size")
+	}
+	if _, err := Parse(make([]byte, 80)); err == nil {
+		t.Fatal("accepted retired signing key size")
 	}
 }

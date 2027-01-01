@@ -11,8 +11,8 @@ import (
 	"errors"
 )
 
-const label = "COMPSIG-MLDSA87-ECDSA-P384-SHA512"
-const pointSize = 97
+const label = "COMPSIG-MLDSA87-ECDSA-P521-SHA512"
+const pointSize = 133
 
 var params = mldsa.MLDSA87()
 
@@ -29,14 +29,14 @@ type Key struct {
 	public []byte
 }
 
-// Generate returns a local secret (ML-DSA seed followed by the raw P-384
+// Generate returns a local secret (ML-DSA seed followed by the raw P-521
 // scalar) and the RFC 10073 public key. Keep each pair dedicated to one use.
 func Generate() ([]byte, []byte, error) {
 	ml, err := mldsa.GenerateKey(params)
 	if err != nil {
 		return nil, nil, err
 	}
-	ec, err := ecdsa.GenerateKey(elliptic.P384(), rand.Reader)
+	ec, err := ecdsa.GenerateKey(elliptic.P521(), rand.Reader)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -57,12 +57,12 @@ func Parse(secret []byte) (*Key, error) {
 	case ed25519.SeedSize:
 		k := ed25519.NewKeyFromSeed(secret)
 		return &Key{legacy: k, public: k.Public().(ed25519.PublicKey)}, nil
-	case mldsa.PrivateKeySize + 48:
+	case mldsa.PrivateKeySize + 66:
 		ml, err := mldsa.NewPrivateKey(params, secret[:mldsa.PrivateKeySize])
 		if err != nil {
 			return nil, err
 		}
-		ec, err := ecdsa.ParseRawPrivateKey(elliptic.P384(), secret[mldsa.PrivateKeySize:])
+		ec, err := ecdsa.ParseRawPrivateKey(elliptic.P521(), secret[mldsa.PrivateKeySize:])
 		if err != nil {
 			return nil, err
 		}
@@ -85,7 +85,7 @@ func (k *Key) Sign(raw []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	digest := sha512.Sum384(input)
+	digest := sha512.Sum512(input)
 	second, err := ecdsa.SignASN1(rand.Reader, k.ec, digest[:])
 	if err != nil {
 		return nil, err
@@ -102,15 +102,15 @@ func Verify(pin, raw, sig []byte) bool {
 		return ed25519.Verify(pin, raw, sig)
 	}
 	n := params.SignatureSize()
-	if !ValidSize(pin) || len(sig) <= n || len(sig) > n+104 {
+	if !ValidSize(pin) || len(sig) <= n || len(sig) > n+139 {
 		return false
 	}
-	ec, err := ecdsa.ParseUncompressedPublicKey(elliptic.P384(), pin[params.PublicKeySize():])
+	ec, err := ecdsa.ParseUncompressedPublicKey(elliptic.P521(), pin[params.PublicKeySize():])
 	if err != nil {
 		return false
 	}
 	input := message(raw)
-	digest := sha512.Sum384(input)
+	digest := sha512.Sum512(input)
 	if !ecdsa.VerifyASN1(ec, digest[:], sig[n:]) {
 		return false
 	}

@@ -292,7 +292,7 @@ result.
 ## Offline signatures
 
 Release statements, audit chains and pinned package attestations support
-`mldsa87-p384`. Both signatures must verify. Existing Ed25519 pins select
+`mldsa87-p521`. Both signatures must verify. Existing Ed25519 pins select
 legacy verification only. See [key generation and migration](docs/trust-model.md#offline-signing-keys).
 GitHub provenance verification for downloads remains unchanged.
 

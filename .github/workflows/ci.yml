@@ -44,7 +44,7 @@ jobs:
           cp "$RUNNER_TEMP/engine/target/release/lafke-engine" "$RUNNER_TEMP/lafke-engine"
           echo "LAFKE_ENGINE=$RUNNER_TEMP/lafke-engine" >> "$GITHUB_ENV"
       - name: Check offline signature compatibility and tamper rejection
-        run: go test -count=1 ./internal/signing ./internal/release ./internal/control ./internal/evidence -run 'RFC10073|BothRequired|Hybrid|AuditRotation'
+        run: go test -count=1 ./internal/signing ./internal/release ./internal/control ./internal/evidence -run 'RFC10073|RetiredHybridSizes|BothRequired|Hybrid|AuditRotation'
       - name: Test
         run: go test ./...
       - name: Action script

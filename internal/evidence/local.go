@@ -32,7 +32,7 @@ type PinnedStatement struct {
 }
 
 // ReadPinned authenticates caller-supplied SLSA statements with an independent
-// mldsa87-p384 or Ed25519 pin. A signed claim is not an independent guarantee about the builder.
+// mldsa87-p521 or Ed25519 pin. A signed claim is not an independent guarantee about the builder.
 func ReadPinned(r io.Reader, key []byte) ([]PinnedStatement, error) {
 	if !signing.ValidSize(key) {
 		return nil, fmt.Errorf("invalid pinned package signer")

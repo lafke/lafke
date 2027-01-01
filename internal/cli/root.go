@@ -58,7 +58,7 @@ func NewRoot(version, commit, date string) *cobra.Command {
 	root.SetVersionTemplate("{{.Version}}\n")
 
 	root.PersistentFlags().StringVar(&opts.attestations, "package-attestations", "", "local version 1 DSSE package provenance manifest")
-	root.PersistentFlags().StringVar(&opts.signerKey, "package-signer-key", "", "independently pinned base64 mldsa87-p384 or Ed25519 public-key file for local package attestations")
+	root.PersistentFlags().StringVar(&opts.signerKey, "package-signer-key", "", "independently pinned base64 mldsa87-p521 or Ed25519 public-key file for local package attestations")
 	root.PersistentFlags().BoolVar(&opts.offline, "offline", false, "skip remote lookups")
 	root.PersistentFlags().StringVar(&opts.network, "network", "", "network mode: public-only, offline, or allow-all")
 	root.PersistentFlags().StringVar(&opts.format, "format", "text", "output format: text, json, sarif (code scanning), junit (JUnit XML), or markdown (PR comment); graph also takes mermaid and dot")

@@ -30,6 +30,6 @@ func newEvidenceCommand(opts *options) *cobra.Command {
 		fmt.Fprintln(c.OutOrStdout(), "audit chain verified; compare sequence with independently retained checkpoints to detect truncation")
 		return nil
 	}}
-	c.Flags().StringVar(&key, "public-key", "", "independently trusted base64 mldsa87-p384 or Ed25519 public key")
+	c.Flags().StringVar(&key, "public-key", "", "independently trusted base64 mldsa87-p521 or Ed25519 public key")
 	return c
 }

@@ -64,7 +64,7 @@ func newControlCommand(opts *options) *cobra.Command {
 		fmt.Fprintln(c.OutOrStdout(), "encrypted backup authenticated and written")
 		return nil
 	}}
-	c.Flags().StringVar(&rotate, "rotate-audit-key-file", "", "archive the old audit chain and start a new one with this mldsa87-p384 private key")
+	c.Flags().StringVar(&rotate, "rotate-audit-key-file", "", "archive the old audit chain and start a new one with this mldsa87-p521 private key")
 	c.Flags().StringVar(&keyFile, "key-file", "", "mounted base64 state key; overrides key environment")
 	c.Flags().StringVar(&seedFile, "audit-key-file", "", "mounted base64 signing seed; overrides seed environment")
 	c.Flags().StringVar(&dir, "state-dir", ".lafke/control", "stopped control-plane state directory")

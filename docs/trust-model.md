@@ -217,7 +217,7 @@ cryptographic artifact authentication: signatures and provenance remain unknown.
 
 ### Pinned local package attestations
 
-An explicit DSSE manifest and independent mldsa87-p384 or Ed25519 public-key pin can authenticate
+An explicit DSSE manifest and independent mldsa87-p521 or Ed25519 public-key pin can authenticate
 SLSA claims for any dependency ecosystem, including offline/private packages.
 Both the exact artifact identity and strong digest must match. The public-key
 fingerprint participates in the policy digest, making signer changes visible in
@@ -244,7 +244,7 @@ Pass the base64 value to `release --public-key` or `evidence --public-key`.
 For package DSSE, pass the public file path to `--package-signer-key`.
 
 The verifier selects exactly one scheme from the trusted pin. A 32-byte pin
-verifies Ed25519 only. A 2,689-byte pin requires ML-DSA-87 and ECDSA P-384
+verifies Ed25519 only. A 2,725-byte pin requires ML-DSA-87 and ECDSA P-521
 over the same composite input. The payload, embedded key and signature length
 cannot select a different verifier. For DSSE each candidate signature must
 contain both parts. The signed bytes are the DSSE pre-authentication encoding,
@@ -252,9 +252,9 @@ release payload or unsigned audit event, respectively.
 
 The composite uses [FIPS 204](https://doi.org/10.6028/NIST.FIPS.204) and
 [RFC 10073](https://www.rfc-editor.org/rfc/rfc10073.html) algorithm
-1.3.6.1.5.5.7.6.49 with an empty application context. Public keys and signatures
+1.3.6.1.5.5.7.6.54 with an empty application context. Public keys and signatures
 use RFC 10073 section 4 encodings. The local private file stores a 32-byte seed
-and a 48-byte raw scalar, without ASN.1 wrapping. Legacy 32-byte signing seeds
+and a 66-byte raw scalar, without ASN.1 wrapping. Legacy 32-byte signing seeds
 remain usable for existing deployments. Never truncate or reuse a hybrid key.
 
 Deploy compatible readers first. Start a separate delivery catalog for each

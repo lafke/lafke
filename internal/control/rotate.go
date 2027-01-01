@@ -19,7 +19,7 @@ func (s *Store) RotateAudit(path string, secret []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.signer == nil || len(next.Public()) == 32 || bytes.Equal(next.Public(), s.signer.Public()) {
-		return fmt.Errorf("rotation requires a distinct mldsa87-p384 key")
+		return fmt.Errorf("rotation requires a distinct mldsa87-p521 key")
 	}
 	if err := s.backup(path); err != nil {
 		return err

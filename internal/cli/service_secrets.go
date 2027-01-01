@@ -26,7 +26,7 @@ func readServiceKey(env, file string, signing bool) ([]byte, error) {
 		text = strings.TrimSpace(string(raw))
 	}
 	raw, e := base64.StdEncoding.DecodeString(text)
-	if e != nil || len(raw) != 32 && !(signing && len(raw) == 80) {
+	if e != nil || len(raw) != 32 && !(signing && len(raw) == 98) {
 		return nil, fmt.Errorf("invalid base64 service key or key length")
 	}
 	return raw, nil
